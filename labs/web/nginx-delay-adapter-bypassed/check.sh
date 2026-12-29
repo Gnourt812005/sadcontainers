@@ -25,7 +25,7 @@ awk -v t="$proxy" 'BEGIN {exit !(t >= 1.3 && t <= 2.3)}' || fail 'preview respon
 grep -qi '^X-Preview-Adapter: preview-delay' "$tmp/headers" || fail 'preview response did not pass through the adapter'
 # The per-request token ties the adapter's own access log to the nginx request.
 for i in {1..10}; do
-    if journalctl -u preview-adapter.service --no-pager -o cat | grep -Fq "GET $url "; then exit 0; fi
+    if journalctl -u preview-adapter.service --no-pager -o cat | grep -F "GET $url " >/dev/null; then exit 0; fi
     sleep 0.2
 done
 fail 'adapter did not handle the preview request'

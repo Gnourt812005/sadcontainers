@@ -19,7 +19,7 @@ done
 [[ $ready == true ]] || fail 'the gateway or a service is not ready'
 [[ $(podman inspect -f '{{.State.Running}}' "$backend" 2>/dev/null) == true ]] || fail 'backend is not running'
 [[ $(podman inspect -f '{{.State.Running}}' "$proxy" 2>/dev/null) == true ]] || fail 'proxy is not running'
-podman port "$proxy" 8080/tcp 2>/dev/null | grep -Fxq '127.0.0.1:8731' || fail 'the gateway port is not published by the proxy'
+podman port "$proxy" 8080/tcp 2>/dev/null | grep -Fx '127.0.0.1:8731' >/dev/null || fail 'the gateway port is not published by the proxy'
 podman exec "$proxy" pidof nginx >/dev/null 2>&1 || fail 'nginx is not running'
 podman exec "$backend" pidof node >/dev/null 2>&1 || fail 'Node.js is not running'
 [[ $(podman exec "$backend" sha256sum /srv/atlas/app.js 2>/dev/null | cut -d ' ' -f1) == a4aede87f1c22cecd360d76e882815e0aa5520333a6f991c82fc4065bec76ad1 ]] || fail 'application source changed'

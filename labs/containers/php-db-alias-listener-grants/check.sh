@@ -35,12 +35,12 @@ timeout 4s podman exec "$api" mariadb -h "$host" -u inventory_app -pwrong-passwo
   && fail 'The database accepts a wrong password.'
 
 # Wait for the published API to serve seeded data.
-items_ok() { curl --noproxy '*' -fsS --max-time 2 "$url/items" | grep -q '"BRK-204"'; }
+items_ok() { curl --noproxy '*' -fsS --max-time 2 "$url/items" | grep '"BRK-204"' >/dev/null; }
 for _ in $(seq 20); do items_ok 2>/dev/null && break; sleep 0.5; done
 items_ok 2>/dev/null || fail 'GET /items does not return the seeded inventory.'
 n=$(curl --noproxy '*' -fsS --max-time 2 "$url/items" | grep -o '"sku"' | wc -l)
 [[ $n == 6 ]] || fail 'The seeded items are not all present.'
-curl --noproxy '*' -fsS --max-time 2 "$url/adjustments/2" | grep -q 'supplier delivery' || fail 'Seeded adjustments are missing.'
+curl --noproxy '*' -fsS --max-time 2 "$url/adjustments/2" | grep 'supplier delivery' >/dev/null || fail 'Seeded adjustments are missing.'
 
 # Create a fresh adjustment and read it back.
 token="chk-$(date +%s%N)-$RANDOM"
@@ -48,13 +48,13 @@ resp=$(curl --noproxy '*' -sS --max-time 3 -X POST -H 'Content-Type: application
   -d "{\"sku\":\"WPR-451\",\"delta\":3,\"note\":\"$token\"}" "$url/adjustments") || fail 'POST /adjustments failed.'
 id=$(grep -o '"id":[0-9]*' <<<"$resp" | cut -d: -f2) || true
 [[ -n ${id:-} ]] || fail 'POST /adjustments did not create a record.'
-curl --noproxy '*' -fsS --max-time 2 "$url/adjustments/$id" | grep -q "$token" || fail 'The new adjustment cannot be read back.'
+curl --noproxy '*' -fsS --max-time 2 "$url/adjustments/$id" | grep "$token" >/dev/null || fail 'The new adjustment cannot be read back.'
 
 # Recreate the stack (keeping volumes); the record and the fixes must persist.
 podman-compose -p "$LAB_PROJECT" down -t 3 >/dev/null 2>&1 || fail 'Could not stop the stack.'
 podman-compose -p "$LAB_PROJECT" up -d >/dev/null 2>&1 || fail 'Could not recreate the stack.'
 for _ in $(seq 60); do
-  curl --noproxy '*' -fsS --max-time 2 "$url/adjustments/$id" 2>/dev/null | grep -q "$token" && exit 0
+  curl --noproxy '*' -fsS --max-time 2 "$url/adjustments/$id" 2>/dev/null | grep "$token" >/dev/null && exit 0
   sleep 0.5
 done
 fail 'After recreation the adjustment is not retrievable.'

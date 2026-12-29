@@ -7,7 +7,7 @@ expected=90645e8779f77a30864d6504b78a943d227b4eb7f8d42bf75f228e7f98229151
 [[ -f /usr/local/libexec/harbor-precheck && -x /usr/local/libexec/harbor-precheck ]] || fail 'the dashboard precheck is missing or not executable'
 [[ $(sha256sum /usr/local/libexec/harbor-precheck | cut -d ' ' -f1) == "$expected" ]] || fail 'the dashboard precheck has changed'
 # The service must still run the precheck rather than bypassing it.
-systemctl show harbor-dashboard.service -p ExecStartPre --value | grep -Fq '/usr/local/libexec/harbor-precheck' || fail 'the dashboard no longer runs its precheck'
+systemctl show harbor-dashboard.service -p ExecStartPre --value | grep -F '/usr/local/libexec/harbor-precheck' >/dev/null || fail 'the dashboard no longer runs its precheck'
 systemctl restart harbor-authority.service harbor-resolver.service || fail 'DNS services could not restart'
 /usr/local/libexec/harbor-precheck || fail 'the DNS precheck fails'
 systemctl reset-failed harbor-dashboard.service >/dev/null 2>&1 || true

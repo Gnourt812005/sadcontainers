@@ -18,12 +18,12 @@ MANIFEST
 verify() {
   local user group password output
   while IFS=$'\t' read -r user group password; do
-    id -nG "$user" 2>/dev/null | tr ' ' '\n' | grep -Fxq -- "$group" || fail "required group missing for $user"
+    id -nG "$user" 2>/dev/null | tr ' ' '\n' | grep -Fx -- "$group" >/dev/null || fail "required group missing for $user"
     # su runs as an unprivileged user so PAM must actually verify the password.
     output=$(printf '%s\n' "$password" | timeout 3s runuser -u learner -- su -s /bin/sh "$user" -c 'printf authenticated' 2>/dev/null) || fail "authentication failed for $user"
     [[ $output == authenticated ]] || fail "authentication failed for $user"
   done < "$manifest"
-  id -nG marina | tr ' ' '\n' | grep -Fxq staff-existing || fail 'an existing supplementary group was removed'
+  id -nG marina | tr ' ' '\n' | grep -Fx staff-existing >/dev/null || fail 'an existing supplementary group was removed'
   sha256sum -c --status /var/lib/onboarding/home.sha256 || fail 'existing home files changed'
 }
 

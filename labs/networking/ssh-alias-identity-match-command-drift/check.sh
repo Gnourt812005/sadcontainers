@@ -42,7 +42,7 @@ systemctl is-active --quiet maintenance-sshd.service || fail 'the maintenance SS
 wait_listener() {
   local attempt
   for attempt in {1..5}; do
-    if ss -H -ltn 'sport = :2267' | grep -q .; then return 0; fi
+    if ss -H -ltn 'sport = :2267' | grep . >/dev/null; then return 0; fi
     sleep 0.1
   done
   fail 'the maintenance listener is not accepting connections'

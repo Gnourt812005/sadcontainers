@@ -28,7 +28,7 @@ verify_site() {
     systemctl is-active --quiet apache2.service || fail "Apache is not running"
     pid=$(systemctl show apache2.service -p MainPID --value)
     [[ $(readlink "/proc/$pid/exe") == /usr/sbin/apache2 ]] || fail "Apache is not the running server"
-    ss -H -ltnp 'sport = :9173' | grep -q '"apache2"' || fail "Apache is not listening on port 9173"
+    ss -H -ltnp 'sport = :9173' | grep '"apache2"' >/dev/null || fail "Apache is not listening on port 9173"
     while read -r expected path; do
         [[ -f /srv/fieldnotes/public/$path ]] || fail "deployed file $path is missing"
         actual=$(sha256sum "/srv/fieldnotes/public/$path")
