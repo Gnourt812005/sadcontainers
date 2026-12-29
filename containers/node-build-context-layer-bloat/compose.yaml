@@ -1,0 +1,25 @@
+services:
+  build-base:
+    image: localhost/parcel-build:local
+    build:
+      context: .
+      dockerfile: Bootstrap.Containerfile
+      target: build-base
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: ["node", "-e", "setInterval(() => {}, 3600000)"]
+  runtime-base:
+    image: localhost/parcel-runtime:local
+    build:
+      context: .
+      dockerfile: Bootstrap.Containerfile
+      target: runtime-base
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: ["/usr/bin/node", "-e", "setInterval(() => {}, 3600000)"]
+  api:
+    image: parcel-api:lean
+    build:
+      context: .
+      dockerfile: Bootstrap.Containerfile # api
+      target: initial
+    labels: ["io.github.platform-engineer.labs=1"]
+    ports: ["127.0.0.1:8764:8764"]

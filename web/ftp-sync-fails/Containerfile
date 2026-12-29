@@ -1,0 +1,8 @@
+# Adds Python for the tiny shop API and the FTP mirror. pyftpdlib is an FTP
+# server library from Debian, so the mirror needs no hand-written protocol code.
+FROM localhost/labs-base:1
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      python3 python3-pyftpdlib \
+ && rm -rf /var/lib/apt/lists/*

@@ -1,0 +1,22 @@
+services:
+  backend:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: ["node", "/srv/atlas/server.js"]
+    stop_signal: SIGTERM
+    restart: always
+  proxy:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGTERM
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:8731:8080"
+    command:
+      - /bin/sh
+      - -c
+      - |
+        printf '%s\n' 'events {}' 'http { server { listen 8080; location / { proxy_pass http://backend:7400; } } }' > /tmp/nginx.conf
+        exec nginx -c /tmp/nginx.conf -g 'daemon off;'
+    restart: always

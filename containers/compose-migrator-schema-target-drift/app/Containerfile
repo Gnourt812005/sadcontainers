@@ -1,0 +1,5 @@
+FROM localhost/labs-base:1
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-psycopg2 openssl && rm -rf /var/lib/apt/lists/*
+COPY migrate.py api.py mkcerts.sh /usr/local/bin/
+COPY migrations /migrations
+RUN chmod +x /usr/local/bin/mkcerts.sh

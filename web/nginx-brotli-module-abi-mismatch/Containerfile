@@ -1,0 +1,11 @@
+FROM localhost/labs-base:1
+RUN printf '%s\n' 'deb-src http://deb.debian.org/debian trixie main' \
+      'deb-src http://deb.debian.org/debian trixie-updates main' \
+      'deb-src http://deb.debian.org/debian-security trixie-security main' > /etc/apt/sources.list.d/lab-source.list \
+ && apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      nginx libnginx-mod-http-brotli-filter nginx-dev libbrotli-dev build-essential dpkg-dev brotli \
+ && mkdir -p /usr/local/src/lab \
+ && cd /usr/local/src/lab \
+ && apt-get source nginx libnginx-mod-http-brotli-filter \
+ && rm -rf /var/lib/apt/lists/*

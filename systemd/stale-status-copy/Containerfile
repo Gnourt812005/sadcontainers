@@ -1,0 +1,6 @@
+# The status page and the caching proxy are small Python servers.
+FROM localhost/labs-base:1
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 \
+ && rm -rf /var/lib/apt/lists/*

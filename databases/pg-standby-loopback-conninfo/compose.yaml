@@ -1,0 +1,43 @@
+services:
+  primary:
+    build:
+      context: .
+      dockerfile: Containerfile
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGINT
+    stop_grace_period: 3s
+    volumes:
+      - primary-data:/var/lib/postgresql/data
+    command:
+      - bash
+      - -ec
+      - |
+        install -d -o postgres -g postgres -m 700 /var/lib/postgresql/data
+        install -d -o postgres -g postgres /var/run/postgresql
+        if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+          runuser -u postgres -- initdb -D /var/lib/postgresql/data --auth-local=trust --auth-host=scram-sha-256
+        fi
+        exec runuser -u postgres -- postgres -D /var/lib/postgresql/data -c listen_addresses='*' -c wal_level=replica -c max_wal_senders=5
+  standby:
+    build:
+      context: .
+      dockerfile: Containerfile
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGINT
+    stop_grace_period: 3s
+    environment:
+      PGHOST: primary
+      PGPORT: "5432"
+    volumes:
+      - standby-data:/var/lib/postgresql/data
+    command:
+      - bash
+      - -ec
+      - |
+        install -d -o postgres -g postgres -m 700 /var/lib/postgresql/data
+        install -d -o postgres -g postgres /var/run/postgresql
+        until [ -f /var/lib/postgresql/data/.initialized ]; do sleep 0.2; done
+        exec runuser -u postgres -- postgres -D /var/lib/postgresql/data -c listen_addresses='*' -c hot_standby=on
+volumes:
+  primary-data:
+  standby-data:

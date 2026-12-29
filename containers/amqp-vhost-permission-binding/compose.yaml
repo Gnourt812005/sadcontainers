@@ -1,0 +1,41 @@
+services:
+  broker:
+    image: docker.io/library/rabbitmq:3.13-management-alpine
+    hostname: broker
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGTERM
+    stop_grace_period: 5s
+    environment:
+      RABBITMQ_DEFAULT_USER: ops
+      RABBITMQ_DEFAULT_PASS: ops-pass-4471
+    ports:
+      - "127.0.0.1:8781:15672"
+    networks: [backend]
+  client:
+    image: localhost/lab-amqp-vhost-client:1
+    build:
+      context: .
+      dockerfile: Containerfile
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGTERM
+    stop_grace_period: 1s
+    environment:
+      BROKER_HOST: broker
+      EXCHANGE: shipping.events
+      ROUTING_KEY: work.v2
+      QUEUE: shipping.work
+      PUBLISHER_USER: publisher
+      PUBLISHER_PASSWORD: pub-pass-2208
+      PUBLISHER_VHOST: shipping
+      CONSUMER_USER: worker
+      CONSUMER_PASSWORD: work-pass-9137
+      CONSUMER_VHOST: shipping
+    volumes:
+      - client-data:/var/lib/client
+    networks: [backend]
+
+volumes:
+  client-data: {}
+
+networks:
+  backend: {}

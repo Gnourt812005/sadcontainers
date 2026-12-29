@@ -1,0 +1,34 @@
+services:
+  api:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGTERM
+    stop_grace_period: 1s
+    command: ["php", "-S", "0.0.0.0:8080", "-t", "/srv/app", "/srv/app/index.php"]
+    environment:
+      DB_HOST: inventory-db
+      DB_PORT: "3306"
+      DB_NAME: inventory
+      DB_USER: inventory_app
+      DB_PASS: shelf-7c41
+    ports:
+      - "127.0.0.1:9267:8080"
+    networks: [backend]
+  db:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGTERM
+    stop_grace_period: 5s
+    command: ["/usr/local/bin/db-start"]
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./db/mariadb.conf.d:/etc/mysql/mariadb.conf.d:ro
+    networks:
+      backend:
+        aliases: [inventory-db]
+
+networks:
+  backend: {}
+
+volumes:
+  dbdata: {}

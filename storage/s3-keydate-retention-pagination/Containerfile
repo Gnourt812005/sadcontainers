@@ -1,0 +1,6 @@
+FROM localhost/labs-base:1
+# The reference solution uses the system Python SDK; awscli does not provide it.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-botocore awscli \
+    && /usr/bin/python3 -c 'import botocore.session' \
+    && rm -rf /var/lib/apt/lists/*

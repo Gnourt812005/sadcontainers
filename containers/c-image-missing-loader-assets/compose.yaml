@@ -1,0 +1,12 @@
+services:
+  tools:
+    image: localhost/c-image-missing-loader-assets-tools:1
+    build:
+      context: .
+      dockerfile: Containerfile
+    command: ["sleep", "infinity"]
+    labels: ["io.github.platform-engineer.labs=1"]
+  client:
+    image: localhost/labs-base:1
+    command: ["sleep", "infinity"]
+    labels: ["io.github.platform-engineer.labs=1"]

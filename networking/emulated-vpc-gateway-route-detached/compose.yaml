@@ -1,0 +1,15 @@
+services:
+  emulator:
+    build: .
+    stop_signal: SIGTERM
+    labels: ["io.github.platform-engineer.labs=1"]
+    volumes: ["state:/state"]
+    command: ["bash", "-c", "while [ ! -f /state/server.py ]; do sleep 1; done; exec python3 /state/server.py"]
+  audit:
+    build: .
+    stop_signal: SIGTERM
+    labels: ["io.github.platform-engineer.labs=1"]
+    volumes: ["state:/state:ro"]
+    command: ["bash", "-c", "while [ ! -f /state/audit.sh ]; do sleep 1; done; exec bash /state/audit.sh"]
+volumes:
+  state: {}

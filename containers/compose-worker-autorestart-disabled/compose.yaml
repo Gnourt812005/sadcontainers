@@ -1,0 +1,18 @@
+services:
+  worker:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: ["/usr/bin/supervisord", "-n", "-c", "/etc/supervisor/converter.conf"]
+    volumes:
+      - ./supervisord.conf:/etc/supervisor/converter.conf:ro
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--max-time", "1", "http://127.0.0.1:8080/healthz"]
+      interval: 1s
+      timeout: 2s
+      retries: 1
+  proxy:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: ["python3", "/srv/proxy.py"]
+    ports:
+      - "127.0.0.1:8479:8080"

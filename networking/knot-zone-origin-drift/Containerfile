@@ -1,0 +1,2 @@
+FROM localhost/labs-base:1
+RUN apt-get update && apt-get install -y --no-install-recommends knot bind9-dnsutils nginx && rm -rf /var/lib/apt/lists/*

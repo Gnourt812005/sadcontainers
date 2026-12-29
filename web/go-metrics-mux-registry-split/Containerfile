@@ -1,0 +1,4 @@
+FROM localhost/labs-base-build:1
+RUN apt-get update && apt-get install -y --no-install-recommends golang-go golang-github-prometheus-client-golang-dev prometheus && rm -rf /var/lib/apt/lists/*
+# Populate the build cache so the initial lab setup only compiles its own code.
+RUN printf 'package main\nimport ("github.com/prometheus/client_golang/prometheus"; "github.com/prometheus/client_golang/prometheus/promhttp")\nfunc main() { _ = prometheus.NewRegistry(); _ = promhttp.Handler() }\n' > /tmp/warm.go && GO111MODULE=off GOPATH=/usr/share/gocode go build -o /tmp/warm /tmp/warm.go && rm /tmp/warm.go /tmp/warm

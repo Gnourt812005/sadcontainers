@@ -1,0 +1,5 @@
+FROM docker.io/library/alpine:3.20
+ARG BUILD_ID=local
+COPY dispatch.json /srv/dispatch.json
+RUN echo "$BUILD_ID" > /srv/build-id
+LABEL org.example.service="dispatch-api"

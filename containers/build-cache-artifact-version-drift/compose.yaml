@@ -1,0 +1,15 @@
+services:
+  app:
+    image: release-probe:candidate
+    build:
+      context: .
+      target: application
+    labels: ["io.github.platform-engineer.labs=1"]
+  proxy:
+    image: localhost/release-probe-proxy:lab
+    build:
+      context: .
+      target: proxy
+    depends_on: [app]
+    ports: ["127.0.0.1:8861:8080"]
+    labels: ["io.github.platform-engineer.labs=1"]

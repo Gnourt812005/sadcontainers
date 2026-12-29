@@ -1,0 +1,7 @@
+FROM localhost/labs-base-mariadb:1
+# One image for both services keeps the build offline-friendly and small to reason about.
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends php-cli php-mysql mariadb-server mariadb-client && rm -rf /var/lib/apt/lists/*
+COPY app/index.php /srv/app/index.php
+COPY db/seed.sql /opt/seed.sql
+COPY db/db-start.sh /usr/local/bin/db-start
+RUN chmod 0755 /usr/local/bin/db-start

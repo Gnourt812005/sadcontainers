@@ -1,0 +1,21 @@
+services:
+  backend:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: ["python3", "-u", "/opt/backend/fixture.py"]
+    ports: ["127.0.0.1:8771:11434"]
+  analyst:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: ["python3", "-u", "/opt/analyst/agent.py"]
+    depends_on: [backend]
+    environment:
+      OLLAMA_URL: http://127.0.0.1:11434
+      OLLAMA_MODEL: triage-mini:7b
+      OLLAMA_STREAM: "true"
+    volumes:
+      - inbox:/in
+      - out:/out
+volumes:
+  inbox:
+  out:

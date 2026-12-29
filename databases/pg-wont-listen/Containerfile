@@ -1,0 +1,7 @@
+# Postgres for this lab only. The base image has no database server.
+FROM localhost/labs-base-pg:1
+
+# postgresql pulls in the server, psql and the default cluster (main, port 5432).
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql \
+ && rm -rf /var/lib/apt/lists/*

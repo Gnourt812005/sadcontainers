@@ -1,0 +1,8 @@
+FROM localhost/labs-base:1
+# Debian does not package Envoy; use the binary from its official release image.
+COPY --from=docker.io/envoyproxy/envoy:v1.32.3 /usr/local/bin/envoy /usr/bin/envoy
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      python3 libstdc++6 libgcc-s1 \
+ && rm -rf /var/lib/apt/lists/* \
+ && /usr/bin/envoy --version

@@ -1,0 +1,47 @@
+services:
+  proxy:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    ports: ["127.0.0.1:8586:8586"]
+    command:
+      - bash
+      - -c
+      - 'while [ ! -f /etc/haproxy/lab.cfg ]; do sleep 0.2; done; exec haproxy -W -db -f /etc/haproxy/lab.cfg'
+  web-a:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    command:
+      - bash
+      - -c
+      - |
+        cat > /etc/nginx/nginx.conf <<'CONF'
+        events {}
+        http {
+          server {
+            listen 8080;
+            location = /ready { return 200 'ready\n'; }
+            location = /legacy-health { return 200 'ready\n'; }
+            location / { return 200 'backend: web-a\n'; }
+          }
+        }
+        CONF
+        exec nginx -g 'daemon off;'
+  web-b:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    command:
+      - bash
+      - -c
+      - |
+        cat > /etc/nginx/nginx.conf <<'CONF'
+        events {}
+        http {
+          server {
+            listen 8080;
+            location = /ready { return 200 'ready\n'; }
+            location = /legacy-health { return 404; }
+            location / { return 200 'backend: web-b\n'; }
+          }
+        }
+        CONF
+        exec nginx -g 'daemon off;'

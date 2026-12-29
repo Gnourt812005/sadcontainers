@@ -1,0 +1,7 @@
+FROM localhost/labs-base:1
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends dnsmasq-base busybox bind9-dnsutils \
+ && mkdir -p /opt/packages \
+ && cd /opt/packages && apt-get download bind9-dnsutils \
+ && rm -rf /var/lib/apt/lists/*

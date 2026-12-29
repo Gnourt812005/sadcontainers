@@ -1,0 +1,26 @@
+services:
+  mongo1:
+    image: docker.io/library/mongo:7.0
+    user: "999:999"
+    command: ["mongod", "--replSet", "harbor", "--bind_ip_all"]
+    ports: ["127.0.0.1:8917:27017"]
+    volumes: ["mongo1-data:/data/db"]
+    labels: ["io.github.platform-engineer.labs=1"]
+  mongo2:
+    image: docker.io/library/mongo:7.0
+    user: "999:999"
+    command: ["mongod", "--replSet", "harbor", "--bind_ip_all"]
+    ports: ["127.0.0.1:8918:27017"]
+    volumes: ["mongo2-data:/data/db"]
+    labels: ["io.github.platform-engineer.labs=1"]
+  mongo3:
+    image: docker.io/library/mongo:7.0
+    user: "999:999"
+    command: ["mongod", "--replSet", "harbor", "--bind_ip_all"]
+    ports: ["127.0.0.1:8919:27017"]
+    volumes: ["mongo3-data:/data/db"]
+    labels: ["io.github.platform-engineer.labs=1"]
+volumes:
+  mongo1-data:
+  mongo2-data:
+  mongo3-data:

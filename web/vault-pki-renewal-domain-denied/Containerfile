@@ -1,0 +1,23 @@
+FROM localhost/labs-base:1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates nginx openssl jq unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Vault is not supplied by Debian's main archive. Fetch a pinned official build
+# during image construction, so the running exercise needs no network access.
+RUN set -eu; \
+    version=1.18.3; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in amd64|arm64) ;; *) exit 1 ;; esac; \
+    archive="vault_${version}_linux_${arch}.zip"; \
+    mkdir /tmp/vault-release; \
+    cd /tmp/vault-release; \
+    curl -fsSLO "https://releases.hashicorp.com/vault/${version}/${archive}"; \
+    curl -fsSLo SHA256SUMS "https://releases.hashicorp.com/vault/${version}/vault_${version}_SHA256SUMS"; \
+    awk -v name="$archive" '$2 == name {print}' SHA256SUMS > selected.sha256; \
+    test -s selected.sha256; \
+    sha256sum -c selected.sha256; \
+    unzip -q "$archive" vault; \
+    install -m 0755 vault /usr/local/bin/vault; \
+    rm -rf /tmp/vault-release

@@ -1,0 +1,5 @@
+{
+  "PK-104": {"id":"PK-104","destination":"Da Nang","status":"sorted"},
+  "PK-218": {"id":"PK-218","destination":"Hue","status":"in-transit"},
+  "PK-309": {"id":"PK-309","destination":"Can Tho","status":"delivered"}
+}

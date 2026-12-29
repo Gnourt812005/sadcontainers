@@ -1,0 +1,17 @@
+services:
+  postgres:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: /sbin/init
+  maria:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: /sbin/init
+  api:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: ["python3", "/app/server.py"]
+    volumes:
+      - ./server.py:/app/server.py:ro
+    ports:
+      - "127.0.0.1:8896:8080"

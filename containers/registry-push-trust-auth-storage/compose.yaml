@@ -1,0 +1,48 @@
+x-client-env: &client-env
+  # containers/image reads these for every registry call from this container.
+  SSL_CERT_FILE: /etc/lab-client/trust/ca-bundle.pem
+  REGISTRY_AUTH_FILE: /etc/lab-client/auth.json
+
+services:
+  registry:
+    build:
+      context: registry
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: ["docker-registry", "serve", "/etc/registry-conf/config.yml"]
+    stop_signal: SIGTERM
+    stop_grace_period: 1s
+    ports:
+      - "127.0.0.1:9549:9549"
+    volumes:
+      - ./registry:/etc/registry-conf:ro
+      - registry-data:/var/lib/registry
+    networks:
+      default:
+        aliases: [registry.lab.test]
+  client:
+    build:
+      context: tools
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: ["sleep", "infinity"]
+    stop_signal: SIGTERM
+    stop_grace_period: 1s
+    environment: *client-env
+    volumes:
+      - ./client:/etc/lab-client
+      - ./out:/out
+  app:
+    build:
+      context: tools
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: ["python3", "/opt/deploy-agent.py"]
+    stop_signal: SIGTERM
+    stop_grace_period: 1s
+    environment: *client-env
+    ports:
+      - "127.0.0.1:9183:9183"
+    volumes:
+      - ./client:/etc/lab-client
+    depends_on: [registry]
+
+volumes:
+  registry-data: {}

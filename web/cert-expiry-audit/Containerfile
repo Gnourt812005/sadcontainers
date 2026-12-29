@@ -1,0 +1,5 @@
+# Adds openssl (the lab uses it to read and make certificates).
+FROM localhost/labs-base:1
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openssl \
+ && rm -rf /var/lib/apt/lists/*

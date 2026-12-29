@@ -1,0 +1,12 @@
+services:
+  app:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    environment:
+      CATALOG_CODEC: ascii
+      BIND_HOST: 127.0.0.1
+    command: ["python3", "/srv/server.py"]
+  client:
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: ["sleep", "infinity"]

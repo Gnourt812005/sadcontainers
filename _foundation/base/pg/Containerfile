@@ -1,0 +1,7 @@
+# Shared base flavor: labs-base + PostgreSQL 17 (server, psql, default cluster
+# 17/main). Labs use it with FROM localhost/labs-base-pg:1, so the ~330 MB of
+# Postgres is stored once instead of in every Postgres lab's image.
+FROM localhost/labs-base:1
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql postgresql-client \
+ && rm -rf /var/lib/apt/lists/*

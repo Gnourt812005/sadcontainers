@@ -1,0 +1,6 @@
+# jq: the JSON filter tool this lab's inventory calls for. It is not in the base image.
+FROM localhost/labs-base:1
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends jq \
+ && rm -rf /var/lib/apt/lists/*

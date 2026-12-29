@@ -1,0 +1,17 @@
+version: 0.1
+log:
+  level: info
+  fields:
+    service: registry
+storage:
+  filesystem:
+    rootdirectory: /var/lib/registry
+http:
+  addr: :9549
+  tls:
+    certificate: /etc/registry-conf/server.crt
+    key: /etc/registry-conf/server.key
+auth:
+  htpasswd:
+    realm: lab-registry
+    path: /etc/registry-conf/htpasswd

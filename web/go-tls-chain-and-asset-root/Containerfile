@@ -1,0 +1,10 @@
+FROM localhost/labs-base-build:1
+RUN apt-get update && apt-get install -y --no-install-recommends golang-go openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /opt/docs && printf '%s\n' \
+    'package main' \
+    'import ("log"; "net/http")' \
+    'func main() {' \
+    '  http.Handle("/", http.FileServer(http.Dir("assets")))' \
+    '  log.Fatal(http.ListenAndServeTLS(":9743", "/etc/docs/server.pem", "/etc/docs/server.key", nil))' \
+    '}' > /opt/docs/main.go && \
+    cd /opt/docs && CGO_ENABLED=0 go build -o /usr/local/bin/docs-server main.go

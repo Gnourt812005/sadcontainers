@@ -1,0 +1,46 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Containerfile
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGTERM
+    stop_grace_period: 1s
+    command:
+      - bash
+      - -ec
+      - |
+        resolver=$$(awk '$$1 == "nameserver" { print $$2; exit }' /etc/resolv.conf)
+        sed "s/@RESOLVER@/$$resolver/" /etc/nginx/lab.conf > /tmp/gateway.conf
+        exec nginx -c /tmp/gateway.conf -g 'daemon off;'
+    volumes:
+      - ./gateway.conf:/etc/nginx/lab.conf:ro,Z
+    ports:
+      - "127.0.0.1:8527:8080"
+    networks: [edge, services]
+  catalog:
+    build:
+      context: .
+      dockerfile: Containerfile
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGTERM
+    stop_grace_period: 1s
+    command: ["nginx", "-c", "/etc/nginx/lab.conf", "-g", "daemon off;"]
+    volumes:
+      - ./catalog.conf:/etc/nginx/lab.conf:ro,Z
+    networks: [services]
+  pricing:
+    build:
+      context: .
+      dockerfile: Containerfile
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGTERM
+    stop_grace_period: 1s
+    command: ["nginx", "-c", "/etc/nginx/lab.conf", "-g", "daemon off;"]
+    volumes:
+      - ./pricing.conf:/etc/nginx/lab.conf:ro,Z
+    networks: [services]
+
+networks:
+  edge: {}
+  services: {}

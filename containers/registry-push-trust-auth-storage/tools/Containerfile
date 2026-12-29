@@ -1,0 +1,3 @@
+FROM localhost/labs-base:1
+RUN apt-get update && apt-get install -y --no-install-recommends skopeo python3 && rm -rf /var/lib/apt/lists/*
+COPY deploy-agent.py /opt/deploy-agent.py

@@ -1,0 +1,7 @@
+# Adds the cron daemon to the base image; the job itself is written by break.sh.
+FROM localhost/labs-base:1
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cron \
+ && rm -rf /var/lib/apt/lists/* \
+ && systemctl enable cron.service

@@ -1,0 +1,5 @@
+FROM localhost/parcel-build:local
+WORKDIR /srv/parcel
+COPY . .
+RUN cp -a production-deps/node_modules ./node_modules
+CMD ["node", "app/server.js"]

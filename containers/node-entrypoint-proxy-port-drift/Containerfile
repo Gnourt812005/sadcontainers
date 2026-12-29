@@ -1,0 +1,5 @@
+FROM localhost/labs-base:1
+RUN apt-get update && apt-get install -y --no-install-recommends nodejs nginx && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /srv/atlas /srv/release && \
+    printf '%s\n' 'const http = require("http");' 'const manifest = require("/srv/release/manifest.json");' 'http.createServer((req, res) => {' '  res.writeHead(200, {"content-type": "application/json"});' '  res.end(JSON.stringify(manifest));' '}).listen(7401, "0.0.0.0");' > /srv/atlas/app.js && \
+    printf '%s\n' '{"service":"atlas","release":"2026.12","status":"ready"}' > /srv/release/manifest.json

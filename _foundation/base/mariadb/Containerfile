@@ -1,0 +1,6 @@
+# Shared base flavor: labs-base + MariaDB server and client. Labs use it with
+# FROM localhost/labs-base-mariadb:1, so MariaDB is stored once for all of them.
+FROM localhost/labs-base:1
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mariadb-server mariadb-client \
+ && rm -rf /var/lib/apt/lists/*

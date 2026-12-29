@@ -1,0 +1,28 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Containerfile
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGTERM
+    stop_grace_period: 1s
+    command: ["python3", "/opt/cache-app.py"]
+    environment:
+      CACHE_HOST: cache
+      CACHE_PORT: "6379"
+    ports:
+      - "127.0.0.1:8873:8080"
+    networks: [frontend]
+  cache:
+    build:
+      context: .
+      dockerfile: Containerfile
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGTERM
+    stop_grace_period: 1s
+    command: ["redis-server", "--bind", "0.0.0.0", "--protected-mode", "no", "--save", "", "--appendonly", "no"]
+    networks: [frontend, cache_net]
+
+networks:
+  frontend: {}
+  cache_net: {}

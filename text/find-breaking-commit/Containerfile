@@ -1,0 +1,13 @@
+# Git for the history, Go for the code under test.
+FROM localhost/labs-base-build:1
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git golang-go \
+ && rm -rf /var/lib/apt/lists/*
+
+# One shared, writable build cache for root (break, check) and learner. Go compiles
+# the standard library on first use, which is slow; warming it here keeps boots and
+# checks fast, and the offline toolchain never tries to download another Go.
+ENV GOCACHE=/var/cache/go-build GOTOOLCHAIN=local
+RUN go build fmt io os reflect sort strings testing unicode \
+ && chmod -R a+rwX /var/cache/go-build

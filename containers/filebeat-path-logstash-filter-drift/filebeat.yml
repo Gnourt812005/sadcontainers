@@ -1,0 +1,21 @@
+filebeat.inputs:
+  - type: filestream
+    id: folio-completions
+    enabled: true
+    file_identity.native: ~
+    paths:
+      - /var/log/folio/jobs-*.jsonl
+    prospector.scanner.check_interval: 1s
+    backoff.init: 1s
+    backoff.max: 1s
+    parsers:
+      - ndjson:
+          target: ""
+          add_error_key: true
+output.logstash:
+  hosts: ["logstash:5044"]
+  bulk_max_size: 1
+queue.mem:
+  flush.min_events: 1
+  flush.timeout: 100ms
+logging.level: info

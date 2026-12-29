@@ -1,0 +1,43 @@
+FROM localhost/labs-base:1
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends jq unzip \
+ && rm -rf /var/lib/apt/lists/*
+
+ENV TF_CLI_CONFIG_FILE=/etc/terraform.rc \
+    CHECKPOINT_DISABLE=1 \
+    TF_IN_AUTOMATION=1
+
+# Fetch only at image-build time. Runtime initialization has no registry fallback.
+RUN set -eu; \
+    arch=$(dpkg --print-architecture); \
+    case "$arch" in amd64|arm64) ;; *) echo "unsupported architecture: $arch" >&2; exit 1 ;; esac; \
+    mkdir -p /tmp/terraform-tools; \
+    cd /tmp/terraform-tools; \
+    for item in terraform:1.9.8 terraform-provider-local:2.5.2; do \
+        product=${item%:*}; version=${item#*:}; \
+        archive="${product}_${version}_linux_${arch}.zip"; \
+        url="https://releases.hashicorp.com/${product}/${version}"; \
+        curl -fsS --retry 3 "$url/$archive" -o "$archive"; \
+        curl -fsS --retry 3 "$url/${product}_${version}_SHA256SUMS" -o sums; \
+        awk -v file="$archive" '$2 == file { print }' sums > selected-sum; \
+        test -s selected-sum; \
+        sha256sum -c selected-sum; \
+        if [ "$product" = terraform ]; then \
+            unzip -oq "$archive" terraform -d /usr/local/bin; \
+        else \
+            dest="/opt/terraform/providers/registry.terraform.io/hashicorp/local/${version}/linux_${arch}"; \
+            mkdir -p "$dest"; \
+            unzip -oq "$archive" 'terraform-provider-local*' -d "$dest"; \
+            chmod 755 "$dest"/terraform-provider-local*; \
+        fi; \
+    done; \
+    chmod 755 /usr/local/bin/terraform; \
+    printf '%s\n' \
+      'provider_installation {' \
+      '  filesystem_mirror {' \
+      '    path    = "/opt/terraform/providers"' \
+      '    include = ["registry.terraform.io/hashicorp/local"]' \
+      '  }' \
+      '}' > /etc/terraform.rc; \
+    rm -rf /tmp/terraform-tools

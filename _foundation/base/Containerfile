@@ -1,0 +1,31 @@
+# Base for every "box" lab: a small Debian that boots real systemd, so labs
+# can break services, timers and journals just like on a VM.
+FROM docker.io/library/debian:13
+
+# Every image built FROM this one inherits the label, even when a lab's own
+# script rebuilds it, so lab.sh can always find and remove our images.
+LABEL io.github.platform-engineer.labs=1
+
+# Troubleshooting tools a learner expects on a server. --no-install-recommends
+# keeps the image small; each lab's own Containerfile adds what it needs.
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      systemd systemd-sysv dbus sudo procps psmisc lsof iproute2 \
+      curl ca-certificates less vim-tiny nano file strace man-db \
+ && rm -rf /var/lib/apt/lists/*
+
+# Units that make no sense in a container; masking them keeps boot fast and quiet.
+RUN systemctl mask systemd-firstboot.service systemd-udevd.service \
+      systemd-modules-load.service sys-kernel-debug.mount sys-kernel-tracing.mount \
+      getty.target console-getty.service
+
+# The learner logs in as "learner" with sudo, like an admin account on a server.
+RUN useradd -m -s /bin/bash learner \
+ && echo 'learner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/learner \
+ && chmod 0440 /etc/sudoers.d/learner
+
+# No shell helpers here: lab.sh installs lab-timer.sh and lab-shell.sh each
+# time it opens a shell, so editing them never rebuilds every lab image.
+
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

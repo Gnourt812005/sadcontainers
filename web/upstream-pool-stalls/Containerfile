@@ -1,0 +1,2 @@
+FROM localhost/labs-base:1
+RUN apt-get update && apt-get install -y --no-install-recommends nginx gunicorn python3 && rm -rf /var/lib/apt/lists/*

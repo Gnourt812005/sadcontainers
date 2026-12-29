@@ -1,0 +1,3 @@
+# Registry accounts for the dispatch project (rotated November 2026)
+svc-dispatch-2024   retired, removed from the registry
+svc-dispatch        current   password: pk-7Hq2Lw9xT

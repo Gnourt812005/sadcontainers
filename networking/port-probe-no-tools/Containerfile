@@ -1,0 +1,7 @@
+# The lab's listeners are tiny Python services, so the image needs python3.
+# Nothing else: the network tools are removed by break.sh, not by this file.
+FROM localhost/labs-base:1
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 \
+ && rm -rf /var/lib/apt/lists/*

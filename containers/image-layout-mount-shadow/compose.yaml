@@ -1,0 +1,42 @@
+services:
+  gateway:
+    image: localhost/portal-lab-web:base
+    build: .
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGTERM
+    ports: ["127.0.0.1:8793:8080"]
+    depends_on: [frontend]
+    command:
+      - bash
+      - -ec
+      - |
+        cat > /tmp/gateway.conf <<'CONF'
+        events {}
+        http {
+          server {
+            listen 8080;
+            location / { proxy_pass http://frontend:8080; }
+          }
+        }
+        CONF
+        exec nginx -c /tmp/gateway.conf -g 'daemon off;'
+  frontend:
+    image: localhost/portal-lab-web:base
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGTERM
+    command:
+      - bash
+      - -ec
+      - |
+        cat > /tmp/frontend.conf <<'CONF'
+        events {}
+        http {
+          include /etc/nginx/mime.types;
+          server {
+            listen 8080;
+            root /srv/portal;
+            location / { try_files $$uri $$uri/ =404; }
+          }
+        }
+        CONF
+        exec nginx -c /tmp/frontend.conf -g 'daemon off;'

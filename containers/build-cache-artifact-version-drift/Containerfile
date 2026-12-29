@@ -1,0 +1,24 @@
+FROM localhost/labs-base-build:1 AS compiler
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY src/ src/
+COPY deps/ deps/
+COPY build.sh release.txt ./
+RUN --mount=type=cache,id=release-probe-artifacts,target=/build-cache \
+    if [ ! -x /build-cache/release-probe ]; then \
+        bash ./build.sh /build-cache/release-probe; \
+    fi; \
+    install -D /build-cache/release-probe /out/release-probe
+
+FROM localhost/labs-base:1 AS application
+COPY --from=compiler /out/release-probe /usr/local/bin/release-probe
+COPY packaging/release.txt /opt/release-probe/release.txt
+EXPOSE 8080
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["/usr/local/bin/release-probe"]
+
+FROM localhost/labs-base:1 AS proxy
+RUN apt-get update && apt-get install -y --no-install-recommends nginx && rm -rf /var/lib/apt/lists/*
+COPY proxy.conf /etc/nginx/nginx.conf
+STOPSIGNAL SIGQUIT
+ENTRYPOINT ["nginx", "-g", "daemon off;"]

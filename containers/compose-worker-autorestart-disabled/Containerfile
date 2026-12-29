@@ -1,0 +1,4 @@
+FROM localhost/labs-base:1
+RUN apt-get update && apt-get install -y --no-install-recommends python3 supervisor && rm -rf /var/lib/apt/lists/*
+COPY worker.py proxy.py /srv/
+STOPSIGNAL SIGTERM
