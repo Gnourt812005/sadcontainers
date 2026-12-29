@@ -5,7 +5,7 @@ Everything that *makes* labs. Players don't need this folder.
 ```
 _foundation/
 ├── base/Containerfile        # Debian 13 + real systemd + learner user; built once
-├── base/{pg,mariadb,build}/  # shared flavors (labs-base-pg/-mariadb/-build): heavy packages stored once
+├── base/{pg,mariadb,build,git}/  # shared flavors (labs-base-pg/-mariadb/-build/-git): heavy packages stored once
 ├── base/lab-timer.sh         # countdown in the prompt during timed sessions
 ├── base/lab-shell.sh         # in-lab commands: help, task, check, giveup
 ├── base/stack-rc.sh          # host shell setup for stack (compose) labs
@@ -33,6 +33,7 @@ A lab lives in `labs/<topic>/<name>/`. Create a topic folder only with its first
 | `web` | nginx/HTTP servers, TLS certificates |
 | `databases` | Postgres, MySQL, Redis |
 | `containers` | `stack` labs: compose, container networking, images |
+| `git` | everyday git trouble: branches, history, remotes, conflicts |
 | `text` | data tasks: logs, CSV, finding/counting |
 
 **Tags vs topics:** a lab lives in one topic folder and carries **tags** in its README (`**Level:** … · **Tags:** …`) for filtering: `make list TAG=systemd`.

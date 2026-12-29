@@ -13,7 +13,7 @@ The difference is where it runs. SadServers gives you a cloud VM; SadContainers 
 - **Fast retries:** a lab boots in seconds, so you can reset and try again until the fix sticks.
 - **Checked for you:** every lab has a checker that also rejects shortcuts, plus a timer and saved results in the TUI.
 
-**108 labs:** 29 Easy, 65 Medium, 14 Hard, across processes, systemd, networking, storage, web, databases and containers.
+**128 labs:** 38 Easy, 75 Medium, 15 Hard, across processes, systemd, networking, storage, web, databases, containers and git.
 
 > The scenarios are **our own**. They follow the common *kinds* of failure that SadServers covers, but no SadServers text, setup or solution is copied. SadContainers is not affiliated with SadServers. Anything that needs a real kernel or VM (kernel modules, real disks, reboots) is better practised on SadServers itself.
 
@@ -59,6 +59,7 @@ Most labs give you a shell inside one container. **Stack labs** (folder has a `c
 | `permissions/` | users, groups, modes, umask, sudo, ACLs |
 | `storage/` | files, links, finding things, disk use |
 | `text/` | logs and data: grep, awk, sort, CSV |
+| `git/` | everyday git trouble: branches, history, remotes, conflicts |
 | `web/` | nginx, TLS certificates, HTTP |
 | `databases/` | Postgres access and config |
 | `containers/` | images, compose stacks, container networking (stack labs) |

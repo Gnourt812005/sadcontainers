@@ -1,0 +1,12 @@
+# Shared base flavor: labs-base + git, set up like a developer's machine. Labs
+# use it with FROM localhost/labs-base-git:1, so git is stored once.
+FROM localhost/labs-base:1
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git \
+ && rm -rf /var/lib/apt/lists/*
+
+# System-wide, so the learner's own ~/.gitconfig starts with only their identity.
+RUN git config --system init.defaultBranch main \
+ && git config --system core.editor nano \
+ && runuser -u learner -- git config --file /home/learner/.gitconfig user.name "Sam Learner" \
+ && runuser -u learner -- git config --file /home/learner/.gitconfig user.email sam@example.test

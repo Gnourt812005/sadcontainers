@@ -12,7 +12,7 @@ Scenarios must be **your own**: your own story, names, paths and values. Common 
 | `break.sh` | creates the fault | Runs as root inside a freshly booted lab, via stdin. Write configs/scripts with heredocs. Long-running processes: `setsid -f …` or a systemd unit (then `systemctl daemon-reload` + `enable --now`). Ends with the fault active and stable. Fast: < 5 s. |
 | `check.sh` | exit 0 = solved | Runs as root via stdin. Test the **end result** (output, file state, service answers), not how it was fixed. Print a one-line reason on failure. < 10 s. |
 | `solution.sh` | reference fix | Runs as root via stdin, after `break.sh`. Minimal and realistic: what a good admin would do. |
-| `Containerfile` | optional | Only if packages are needed: `FROM localhost/labs-base:1` + `apt-get install --no-install-recommends …`. Needs PostgreSQL, MariaDB or Go/gcc? Use a shared flavor (`FROM localhost/labs-base-pg:1`, `-mariadb:1`, `-build:1`), so the heavy packages are stored once. Never install packages in `break.sh`. |
+| `Containerfile` | optional | Only if packages are needed: `FROM localhost/labs-base:1` + `apt-get install --no-install-recommends …`. Needs PostgreSQL, MariaDB or Go/gcc? Use a shared flavor (`FROM localhost/labs-base-pg:1`, `-mariadb:1`, `-build:1`, `-git:1`), so the heavy packages are stored once. Never install packages in `break.sh`. |
 
 Start every script with `#!/usr/bin/env bash` and a `# SPOILER: …` comment line. Comments explain the *why* (players may read them after solving).
 
@@ -26,6 +26,17 @@ Several containers debugged from the host. Same files, plus `compose.yaml` (its 
 
 ## Base image
 Debian 13, real systemd (PID 1), user `learner` with passwordless sudo. Tools: procps, psmisc (`fuser`, `killall`), lsof, iproute2 (`ss`), curl, strace, vim-tiny, nano, less, man. No Python, nginx, Postgres, etc. unless your Containerfile adds them.
+
+## Git labs
+One box, no network and no forge: `labs/git/<name>/` with a one-line `Containerfile` (`FROM localhost/labs-base-git:1`).
+- **Layout:** the player's clone is `/home/learner/<project>`; its `origin` is a bare repo at `/srv/git/<project>.git`. Both belong to `learner`. Teammates are commits with other authors that `break.sh` pushes from a throwaway clone, removed afterwards.
+- **Run git as `learner`** in all three scripts (`runuser -u learner -- git -C …`). Git as root trips the ownership check and leaves root-owned files the player can't change.
+- Commit with fixed names (`…@example.test`) and dates, and believable messages. The project is a few small text or shell files; no languages to install.
+- **Judge the outcome, not the commands:** merge or rebase, reset or new branch, all fine unless the README asks for one. Compare content, authors, subjects and ancestry, never hashes the player may legitimately rewrite.
+- **Always check that nothing was lost:** teammates' commits are still on `origin` with their original hashes, and other branches haven't moved.
+- `check.sh` is read-only: no fetch, checkout, or commit in the player's clone. Read `origin` straight from the bare repo.
+- `break.sh` must leave no clues: no extra branches, stashes, odd reflog entries or temp clones, unless the story explains them.
+- The README tells the story and the wanted end state exactly (branch names, what must be pushed), without naming a git command or concept that gives the method away.
 
 ## Steps
 1. Write the files.
@@ -42,5 +53,6 @@ Debian 13, real systemd (PID 1), user `learner` with passwordless sudo. Tools: p
 - **Time:** your own estimate for a focused player (Easy 10–20m, Medium 25–35m, Hard 35–45m).
 
 ## Gotchas
+- With `pipefail`, never write `cmd | grep -q …` in a check: `grep` exits at the first match, `cmd` dies of SIGPIPE, and a correct fix fails at random. Use `cmd | grep … >/dev/null`.
 - `break.sh` output is hidden by `lab.sh`; you only see it when `break.sh` fails.
 - Processes started from `podman exec` die with the exec session unless detached (`setsid -f`, redirect stdin/stdout/stderr).
