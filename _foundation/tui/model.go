@@ -59,8 +59,10 @@ type model struct {
 
 	// list screen
 	cursor   int
-	offset   int // first table row on screen
-	topicIdx int // 0 = all, else topics[topicIdx-1]
+	offset   int    // first table row on screen
+	taskOff  int    // first task line shown in the detail card
+	taskLab  string // the lab taskOff belongs to
+	topicIdx int    // 0 = all, else topics[topicIdx-1]
 	search   textinput.Model
 	typing   bool
 	tagIdx   int // 0 = any, else tags[tagIdx-1]
@@ -145,9 +147,11 @@ func (m model) solvedIn(topic string) (n int) {
 	return n
 }
 
-// scroll keeps the cursor inside the list and the table window around it.
+// scroll keeps the cursor inside the list, the table window around it, and the
+// detail card's task text within its bounds.
 func (m *model) scroll() {
-	n, rows := len(m.visible()), m.tableRows()
+	vis := m.visible()
+	n, rows := len(vis), m.tableRows()
 	m.cursor = max(min(m.cursor, n-1), 0)
 	if m.cursor < m.offset {
 		m.offset = m.cursor
@@ -156,6 +160,17 @@ func (m *model) scroll() {
 		m.offset = m.cursor - rows + 1
 	}
 	m.offset = max(min(m.offset, n-rows), 0)
+
+	if n == 0 {
+		m.taskOff, m.taskLab = 0, ""
+		return
+	}
+	l := vis[m.cursor]
+	if l.Name != m.taskLab { // another lab is selected: read it from the top
+		m.taskOff, m.taskLab = 0, l.Name
+	}
+	total := len(taskLines(l, m.mainW()-4))
+	m.taskOff = max(min(m.taskOff, total-m.taskRows(total)), 0)
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -178,6 +193,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case bootedMsg:
 		if msg.err != nil {
 			m.scr, m.flash = scrList, "could not start: "+msg.err.Error()
+			m.scroll() // the error line takes a row from the card
 			return m, nil
 		}
 		m.started, m.deadline = time.Now(), msg.deadline
@@ -261,6 +277,10 @@ func (m model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.cursor -= m.tableRows()
 		case "pgdown":
 			m.cursor += m.tableRows()
+		case "J", "shift+down":
+			m.taskOff++ // scroll() below keeps it in bounds
+		case "K", "shift+up":
+			m.taskOff--
 		case "home", "g":
 			m.cursor = 0
 		case "end", "G":
@@ -313,6 +333,7 @@ func (m model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.sol.GotoTop()
 		case "enter", "esc", "q":
 			m.scr = scrList
+			m.scroll() // a newly solved lab may have left the filtered list
 		}
 
 	case scrSolution:

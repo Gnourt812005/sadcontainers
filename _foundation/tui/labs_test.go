@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 func writeLab(t *testing.T, root, topic, name, readme string) {
@@ -130,5 +133,38 @@ func TestInLabCommands(t *testing.T) {
 	next, _ = m.Update(shellDoneMsg{code: exitGiveUp})
 	if m = next.(model); m.scr != scrResult || m.outcome != "gave-up" {
 		t.Fatalf("after giveup: scr=%v outcome=%q", m.scr, m.outcome)
+	}
+}
+
+// A task longer than the card can be scrolled to its last line, the layout
+// keeps its height, and selecting another lab starts from the top again.
+func TestTaskScroll(t *testing.T) {
+	var task []string
+	for i := range 40 {
+		task = append(task, fmt.Sprintf("- step %02d", i))
+	}
+	p, _ := LoadProgress(t.TempDir() + "/p.json")
+	long := strings.Join(task, "\n")
+	m := newModel([]Lab{{Name: "a", Topic: "t", Level: "Easy", Task: long}, {Name: "b", Topic: "t", Level: "Easy", Task: long}}, p, Runner{})
+	send := func(msg tea.Msg) {
+		next, _ := m.Update(msg)
+		m = next.(model)
+	}
+	for _, h := range []int{21, 30, 60} {
+		send(tea.WindowSizeMsg{Width: 100, Height: h})
+		for range 50 {
+			send(tea.KeyPressMsg{Code: 'j', ShiftedCode: 'J', Text: "J", Mod: tea.ModShift})
+		}
+		s := m.listView()
+		if !strings.Contains(s, "step 39") || strings.Contains(s, "step 00") {
+			t.Fatalf("height %d: not scrolled to the end:\n%s", h, s)
+		}
+		if got := strings.Count(s, "\n") + 1; got != h {
+			t.Fatalf("height %d: view is %d lines", h, got)
+		}
+	}
+	send(tea.KeyPressMsg{Code: tea.KeyDown})
+	if m.cursor != 1 || m.taskOff != 0 {
+		t.Fatalf("after moving: cursor %d taskOff %d", m.cursor, m.taskOff)
 	}
 }

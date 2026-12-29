@@ -43,7 +43,7 @@ var (
 
 const (
 	sidebarW = 30 // outer width of the sidebar, border included
-	cardH    = 10 // outer height of the detail card
+	minCardH = 10 // smallest outer height of the detail card
 )
 
 // ---- list screen: sidebar | table over detail card, footer below ----
@@ -167,17 +167,36 @@ func (m model) cardView(vis []Lab, w int) string {
 			strings.Join(meta, faint.Render(" · ")),
 			faint.Render(fit("# "+strings.Join(l.Tags, " # "), inner)),
 			"")
-		task := lipgloss.NewStyle().Width(inner).Render(reflow(l.Task))
-		lines = append(lines, strings.Split(task, "\n")...)
+		task := taskLines(l, inner)
+		total, rows := len(task), m.taskRows(len(task))
+		end := min(m.taskOff+rows, total)
+		lines = append(lines, task[m.taskOff:end]...)
+		if total > rows {
+			lines = append(lines, faint.Render(fit(fmt.Sprintf("J/K scroll · lines %d–%d of %d", m.taskOff+1, end, total), inner)))
+		}
 	}
 	if m.flash != "" {
 		lines = append([]string{red.Render(fit(m.flash, inner))}, lines...)
 	}
-	max := cardH - 2
-	if len(lines) > max {
-		lines = append(lines[:max-1], faint.Render("…"))
+	return cardBox.Width(w).Height(m.cardH()).Render(strings.Join(lines, "\n"))
+}
+
+// taskLines is the lab's task text wrapped to w cells.
+func taskLines(l Lab, w int) []string {
+	return strings.Split(lipgloss.NewStyle().Width(w).Render(reflow(l.Task)), "\n")
+}
+
+// taskRows is how many of total task lines the card shows at once. When they
+// don't all fit, one row goes to the scroll hint.
+func (m model) taskRows(total int) int {
+	rows := m.cardH() - 2 - 4 // minus border; title, meta, tags, blank
+	if m.flash != "" {
+		rows--
 	}
-	return cardBox.Width(w).Height(cardH).Render(strings.Join(lines, "\n"))
+	if total > rows {
+		rows--
+	}
+	return rows
 }
 
 // ---- in-game screens: one centered dialog each ----
@@ -249,7 +268,8 @@ func (m model) solutionView() string {
 
 func (m model) bodyH() int     { return max(m.height-1, 20) } // all but the footer; lipgloss heights include borders
 func (m model) mainW() int     { return max(m.width-sidebarW-1, 50) }
-func (m model) tableRows() int { return max(m.bodyH()-3-cardH, 3) } // minus search, header, rule
+func (m model) cardH() int     { return max(m.bodyH()*2/5, minCardH) }  // taller terminals show more of the task
+func (m model) tableRows() int { return max(m.bodyH()-3-m.cardH(), 3) } // minus search, header, rule
 
 // ---- small helpers ----
 
