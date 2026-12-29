@@ -1,6 +1,6 @@
 # stale-branch: SMS settings behind the team
 
-**Level:** Medium · **Time:** 30m · **Tags:** git, rebase
+**Level:** Medium · **Time:** 30m · **Tags:** git, branches
 
 In `~/notifier`, your four commits on `feature/sms` are already shared, but the branch is weeks behind `main`. The team accepts only a linear history based on the latest `main`. Your work adds SMS delivery and sets the retry limit to 5; the team changed the retry delay to 30 seconds.
 

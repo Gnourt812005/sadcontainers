@@ -1,0 +1,4 @@
+FROM localhost/labs-base-git:1
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git-filter-repo \
+ && rm -rf /var/lib/apt/lists/*
