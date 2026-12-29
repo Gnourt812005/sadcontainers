@@ -27,9 +27,10 @@
 # only ever touches lab containers.
 set -euo pipefail
 
-# This script lives in labs/_foundation/tools/; labs live in labs/<topic>/<name>/.
-LABS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BASE_DIR="$LABS_DIR/_foundation/base"
+# This script lives in _foundation/tools/; labs live in labs/<topic>/<name>/.
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" # the repo
+LABS_DIR="$ROOT_DIR/labs"                                       # labs/<topic>/<name>/
+BASE_DIR="$ROOT_DIR/_foundation/base"
 BASE_IMAGE="localhost/labs-base:1"
 LABEL="io.github.platform-engineer.labs=1"
 # Every image we build carries $LABEL; a lab's own images also carry
@@ -54,7 +55,7 @@ stack_script() {
 
 # Find labs/<topic>/<name>/ for a lab name, e.g. log-hog → labs/processes/log-hog.
 lab_dir() {
-  local hits=("$LABS_DIR"/[!_]*/"$1"/break.sh)
+  local hits=("$LABS_DIR"/*/"$1"/break.sh)
   [[ -f "${hits[0]}" ]] || die "no lab named '$1' (try: make list)"
   dirname "${hits[0]}"
 }
@@ -141,7 +142,7 @@ all_lab_images() {
   image_refs --filter "label=$LAB_KEY"
   image_refs | grep '^localhost/' | grep -Ev "$SHARED_RE" | while read -r ref; do
     if [[ $ref == localhost/lab-* ]] ||
-      grep -rqF --exclude-dir=_foundation -- "${ref#localhost/}" "$LABS_DIR"; then echo "$ref"; fi
+      grep -rqF -- "${ref#localhost/}" "$LABS_DIR"; then echo "$ref"; fi
   done
 }
 
@@ -300,7 +301,7 @@ case "$cmd" in
       n=$( { all_lab_images; image_refs --filter "label=$LABEL"; } | rmi_all)
       echo "removed $n lab image(s), shared bases included"
       if [[ $name == --all ]]; then
-        pulled=$(grep -rhoE '^\s*(FROM|image:)\s+[a-z0-9.-]+\.[a-z]+/\S+' --include='Containerfile*' --include=compose.yaml "$LABS_DIR" |
+        pulled=$(grep -rhoE '^\s*(FROM|image:)\s+[a-z0-9.-]+\.[a-z]+/\S+' --include='Containerfile*' --include=compose.yaml "$ROOT_DIR" |
           awk '{print $2}' | sort -u)
         echo "removed $(rmi_all <<<"$pulled") pulled image(s) the labs use"
       fi
@@ -308,7 +309,7 @@ case "$cmd" in
   list)
     # Usage: list [TAG]. Reads the README's "**Level:** … · **Time:** … · **Tags:** …" line.
     tag=${2:-}
-    for f in "$LABS_DIR"/[!_]*/*/break.sh; do
+    for f in "$LABS_DIR"/*/*/break.sh; do
       [[ -f $f ]] || continue
       d=$(dirname "$f")
       meta=$(grep -m1 '^\*\*Level:\*\*' "$d/README.md" | sed 's/\*\*//g')

@@ -1,7 +1,7 @@
 # Writing a lab
 
-A lab is a folder `<topic>/<name>/` with four scripts and a README, proven by `make lab-verify NAME=<name>`.
-**Read `processes/log-hog/` first: it is the reference lab.** All commands run from the repo root.
+A lab is a folder `labs/<topic>/<name>/` with four scripts and a README, proven by `make lab-verify NAME=<name>`.
+**Read `labs/processes/log-hog/` first: it is the reference lab.** All commands run from the repo root.
 
 Scenarios must be **your own**: your own story, names, paths and values. Common *kinds* of failure are fair game; another site's scenario text, setup or solution is not.
 

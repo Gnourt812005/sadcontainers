@@ -8,7 +8,7 @@ help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "}; /^[a-z-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 tui: ## Browse, filter and play labs against a timer
-	cd _foundation/tui && go run . -labs "$(CURDIR)"
+	cd _foundation/tui && go run . -root "$(CURDIR)"
 
 list: ## List labs; filter with TAG=systemd
 	@$(LAB) list $(TAG)

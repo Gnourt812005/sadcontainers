@@ -24,7 +24,7 @@ type Lab struct {
 // Default limits when a README has no "**Time:**" field.
 var defaultTime = map[string]time.Duration{"Easy": 15 * time.Minute, "Medium": 30 * time.Minute, "Hard": 45 * time.Minute}
 
-// Discover finds every lab under root: a folder labs/<topic>/<name>/ holding
+// Discover finds every lab under root (the labs/ folder): <topic>/<name>/ holding
 // break.sh. Topic folders starting with "_" (like _foundation) are skipped.
 func Discover(root string) ([]Lab, error) {
 	matches, err := filepath.Glob(filepath.Join(root, "*", "*", "break.sh"))

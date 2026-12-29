@@ -14,7 +14,7 @@ import (
 )
 
 func main() {
-	root := flag.String("labs", ".", "path to the labs/ folder")
+	root := flag.String("root", ".", "path to the repo root (holds _foundation/ and labs/)")
 	flag.Parse()
 
 	if err := run(*root); err != nil {
@@ -30,9 +30,9 @@ func run(root string) error {
 	}
 	script := filepath.Join(root, "_foundation", "tools", "lab.sh")
 	if _, err := os.Stat(script); err != nil {
-		return fmt.Errorf("%s is not the labs folder (no _foundation/tools/lab.sh)", root)
+		return fmt.Errorf("%s is not the repo root (no _foundation/tools/lab.sh)", root)
 	}
-	labs, err := Discover(root)
+	labs, err := Discover(filepath.Join(root, "labs"))
 	if err != nil {
 		return err
 	}

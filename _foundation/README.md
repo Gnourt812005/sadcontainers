@@ -21,7 +21,7 @@ _foundation/
 - Everything the labs start or build carries the label `io.github.platform-engineer.labs=1`; `make lab-down` / `lab-clean` remove only what has it.
 
 ## Topics
-A lab lives in `<topic>/<name>/`. Create a topic folder only with its first lab, and add it to the table in [../README.md](../README.md).
+A lab lives in `labs/<topic>/<name>/`. Create a topic folder only with its first lab, and add it to the table in [../README.md](../README.md).
 
 | Topic | Covers |
 |---|---|

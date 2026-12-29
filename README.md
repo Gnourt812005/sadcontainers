@@ -22,7 +22,7 @@ The difference is where it runs. SadServers gives you a cloud VM; SadContainers 
 Needs rootless Podman with `podman-compose`, and Go to run the TUI. Network is used only to build images (apt).
 
 ```
-cd labs
+git clone https://github.com/Gnourt812005/sadcontainers.git && cd sadcontainers
 make tui                        # browse, filter, play with a timer (recommended)
 make list                       # labs by topic, with level and tags
 make list TAG=systemd           # only labs with that tag
@@ -41,11 +41,17 @@ make lab-clean                  # lab-down + the shared base images (ALL=1: + th
 
 ## Layout
 
-Each topic folder holds labs; in a lab, read only `README.md`. `break.sh`, `check.sh`, `solution.sh` are **spoilers**.
+```
+labs/<topic>/<name>/   the labs, one folder each
+_foundation/           how labs are made: runner, base images, TUI (README)
+assets/                logo
+```
+
+Each topic folder under `labs/` holds labs; in a lab, read only `README.md`. `break.sh`, `check.sh`, `solution.sh` are **spoilers**.
 
 Most labs give you a shell inside one container. **Stack labs** (folder has a `compose.yaml`) run several containers: your shell is on your host, in a copy of the lab under `~/.cache/platform-engineer-labs/`, and you debug with `podman` / `podman-compose`. They only ever touch containers labelled as lab containers.
 
-| Folder | Topic |
+| `labs/` folder | Topic |
 |---|---|
 | `processes/` | processes, signals, open files, pipes |
 | `systemd/` | units, timers, journal |
@@ -56,7 +62,6 @@ Most labs give you a shell inside one container. **Stack labs** (folder has a `c
 | `web/` | nginx, TLS certificates, HTTP |
 | `databases/` | Postgres access and config |
 | `containers/` | images, compose stacks, container networking (stack labs) |
-| `_foundation/` | how labs are made: runner, base images, TUI ([README](_foundation/README.md)) |
 
 More topic folders appear as labs are built (see the topic list in [_foundation/README.md](_foundation/README.md#topics)).
 
