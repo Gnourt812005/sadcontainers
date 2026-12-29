@@ -1,0 +1,6 @@
+# Shared base flavor: labs-base + build tools (Go, gcc, libc headers). Labs use
+# it with FROM localhost/labs-base-build:1, so the ~450 MB toolchain is stored once.
+FROM localhost/labs-base:1
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends golang-go gcc libc6-dev \
+ && rm -rf /var/lib/apt/lists/*
