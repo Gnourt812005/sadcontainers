@@ -1,5 +1,18 @@
 #!/usr/bin/env bash
 # SPOILER: constructs one uncovered payment among ordinary archive records.
+#
+# Stage                Distraction                               Way in
+# 1 reach the archive  the entry page alone looks complete       curl -i: read headers, send one back
+# 2 all the payments   page one looks like the whole list        cookies, POST, follow Link headers
+# 3 the refund         training, void and waived refunds; the    filter, then compare on batch and
+#                      same deposit number in another batch      deposit together (join, awk)
+# 4 refund -> session  preview, retry and another batch under    clean the export, fixed strings,
+#                      the same event                            a time window
+# 5 session -> badge   a failed login on another card            read the confirmation
+# 6 badge -> person    earlier and later holders of the card     compare times
+#
+# The archivist's story is one false trail: that refund is real and has no
+# return, but it was voided, so no money moved.
 set -euo pipefail
 export LC_ALL=C
 c=/home/learner/cases/late-window
@@ -8,9 +21,8 @@ www=/srv/quay-archive/www
 state=/var/lib/sadcontainers/late-window
 seed=${LAB_SEED:-$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')}
 [[ $seed =~ ^[0-9]+$ ]] || { echo 'LAB_SEED must be an unsigned integer.'; exit 1; }
-mkdir -p "$c"/{reconciliation,relay,interviews,hints} "$p" "$www" "$state" /run/quay-archive/readers
+mkdir -p "$c"/{reconciliation,relay,hints} "$p" "$www" "$state" /run/quay-archive/readers
 chmod 700 "$state"
-mkdir -p "$c"/relay/cabinet-{1,2,3,4,5,6}
 
 # Identifiers are allocated once per domain. Every payment gets the same
 # detail, relay and card history, so the interesting one has no special shape.
@@ -75,18 +87,22 @@ BEGIN {
         do { i=1+int(rand()*n) } while (1+(i-1)%5!=a || (kind[a]==1 && (rank[i]<=40 || rank[i]>n-40 || rank[i]%40==1 || rank[i]%40==0)))
         salient[i]=kind[a]
     }
-    printf "Inspector Leila Sen, Quay Works Office\n\n" > c "/cash-close.txt"
-    printf "The windbreaks have not all come home. The money is less patient.\n" > c "/cash-close.txt"
-    printf "One real refund in this closing window has no return or waiver.\n" > c "/cash-close.txt"
-    printf "Find the operator who released it. Keep the records as they are.\n\n" > c "/cash-close.txt"
-    printf "Receipt: %s\nDate: %s\nWindow: %s through %s, inclusive.\n",receipt,day,start,end > c "/cash-close.txt"
-    printf "Entry: http://127.0.0.1:8787/desk.cgi?op=bulletin&receipt=%s\n\n",receipt > c "/cash-close.txt"
-    printf "The reconciliation exports are complete through settlement close.\nAn accepted return may be older than this window. An active waiver covers its whole UTC date.\nDeposit numbers restart in each batch. Do not lend one batch another batch\047s paperwork.\n\n" > c "/cash-close.txt"
-    printf "All five desk staff could release refunds. Their duties prove nothing.\nInterviews are in interviews/. Edda Chen keeps the archive.\n\nSubmit /home/learner/verdict.txt with these keys and exact record values:\nculprit: FULL NAME\nrefund: REFUND IDENTIFIER\naudit_event: EVENT IDENTIFIER\n\nOpen an optional hint: base64 -d /home/learner/cases/late-window/hints/01.b64\nHints run from 01 to 04. Scratch notes may stay in this case directory.\n" > c "/cash-close.txt"
+    note=c "/cash-close.txt"
+    printf "Inspector Sen, Quay Works Office\n\n" > note
+    printf "One real refund in this window has no return and no waiver behind it.\n" > note
+    printf "Start by asking the archive for this receipt. Read the headers too.\n\n" > note
+    printf "Receipt: %s\nDate: %s\nWindow: %s through %s, inclusive.\n",receipt,day,start,end > note
+    printf "Entry: http://127.0.0.1:8787/desk.cgi?op=bulletin&receipt=%s\n\n",receipt > note
+    printf "What links to what (fields are in formats.txt):\n" > note
+    printf "  archive           refunds, then refund -> event and relay file\n" > note
+    printf "  reconciliation/   returns and waivers: what makes a refund legitimate\n" > note
+    printf "  relay/            event -> session (damaged on the way)\n" > note
+    printf "  archive           session -> badge -> who held it, and when\n\n" > note
+    printf "I also spoke to the archivist: interview.txt. Helpful. Fond of a theory.\n" > note
     emit(p "/bulletins.tsv",receipt "\t" batch "\t" day "\t" start "\t" end "\t" desk "\t" token)
     for(i=1;i<=6;i++) {
         base[i]="relay-" id("RL",4) ".log"
-        file[i]=c "/relay/cabinet-" i "/" base[i]
+        file[i]=c "/relay/" base[i]
     }
     for(i=1;i<=pages;i++) cursor[i]=id("CU",8)
     for(i=1;i<=pages;i++) emit(p "/pagination.tsv",batch "\t" cursor[i] "\t" ((i-1)*40+1) "\t" (i*40) "\t" (i<pages ? cursor[i+1] : "-"))
@@ -103,37 +119,19 @@ BEGIN {
             revoked=(j==0 ? stamp(card_until[a]) : (j==1 ? stamp(handover) : "-"))
             emit(p "/assignments.tsv",batch "\t" id("CL",5) "\t" badge[a] "\t" employee[holder] "\t" name[holder] "\t" issued "\t" revoked)
         }
-        interview=c sprintf("/interviews/%02d.txt",a)
-        printf "Inspector Sen: Your duty?\n%s: %s.\n",name[a],(a==1 ? "Desk training" : a==2 ? "Payment corrections" : a==3 ? "Returns inspection" : a==4 ? "Event exceptions" : "Settlement desk") > interview
-        print "Sen: You could release real refunds?" > interview
-        print name[a] ": Yes. The same card desk serves all five of us. Each card needs its own code." > interview
-        print "Sen: Anything you would rather leave out?" > interview
-        if(a==1) {
-            print name[a] ": I used the live desk after training. An imaginary balance does not pay for tea." > interview
-            print "Sen: What should I read?" > interview
-            print name[a] ": The state field. Training looks very grand until it meets Accounts." > interview
-        } else if(a==2) {
-            print name[a] ": I corrected entries near closing. I prefer a clean sheet to a long discussion." > interview
-            print "Sen: What should I read?" > interview
-            print name[a] ": The states and times. Void means void. I checked with Accounts twice." > interview
-        } else if(a==3) {
-            print name[a] ": I signed before the last trolley arrived. The queue was getting personal." > interview
-            print "Sen: What should I read?" > interview
-            print name[a] ": Returns, including older ones. A windbreak is returned when it is here." > interview
-        } else if(a==4) {
-            print name[a] ": I let some deposits leave without a return. There is a form for that." > interview
-            print "Sen: What should I read?" > interview
-            print name[a] ": Waivers, with the date. An exception is not improved by waving at me." > interview
-        } else {
-            print name[a] ": I wanted the batch shut before supper. I dislike carrying figures home." > interview
-            print "Sen: What should I read?" > interview
-            print name[a] ": The relay, then card history. The batch closed on time. That is one question." > interview
-        }
     }
     for(i=1;i<=n;i++) {
         a=1+(i-1)%5; special=salient[i]
         rf=id("RF",6); dp=id("DP",4); ev=id("EV",6); ss=id("SS",5); alt=id("SS",5)
         session[i]=ss; deposit[i]=dp
+        # True in every word, except that a voided refund pays nobody.
+        if(special==3) {
+            talk=c "/interview.txt"
+            printf "Edda Chen, archivist\n\nSen:  Do you have a theory?\n" > talk
+            printf "Edda: %s. Look at refund %s: no return in time, no waiver.\n",name[a],rf > talk
+            printf "Sen:  Did money leave the desk?\nEdda: It is in the list of refunds. What else would it do?\n" > talk
+            printf "Sen:  Is the first page the whole list?\nEdda: No. And keep the desk header and the reading slip with every request.\n" > talk
+        }
         paid_at=clock(window_start+1,window_end-1,"refund")
         fund="CIVIC"; status="PAID"; cover=(rand()<0.7 ? 1 : 2)
         if(!special && i%11==0) { fund="STAFF"; cover=0 }
@@ -215,68 +213,38 @@ while IFS= read -r -d '' f; do
     sort -t $'\t' -k1,1 "$f" | cut -f2- > "$work/ordered"
     cat "$work/ordered" > "$f"
 done < <(find "$c/reconciliation" "$c/relay" "$p" -type f -print0)
-day=$(sed -n 's/^Date: //p' "$c/cash-close.txt")
-mkdir -p "$c/relay/$day"
-for i in {1..6}; do mv "$c/relay/cabinet-$i" "$c/relay/$day/"; done
-
 cat > "$c/formats.txt" <<'F'
-Quay Works Office export notes
+Tables are tab-separated, without headers. All times are UTC.
 
-All dates and times are UTC. Times use YYYY-MM-DDTHH:MM:SSZ.
-Fields contain no delimiter. Tables have no header row. IDs are case-sensitive,
-except relay exports, whose case was damaged in transit. Names are unique.
-The evidence date and inclusive settlement window are in cash-close.txt.
+reconciliation/returns.tsv   batch, deposit, received_at, state, return_receipt
+  ACCEPTED counts, if received by the end of the window. Older is fine.
+reconciliation/waivers.tsv   batch, deposit, valid_day, state, waiver
+  ACTIVE counts, for the evidence date only.
+  Deposit numbers restart in each batch: match batch and deposit together.
 
-Local tab-separated tables:
-reconciliation/returns.tsv: batch, deposit, received_at, state, return_receipt
-reconciliation/waivers.tsv: batch, deposit, valid_day, state, waiver
+Archive refunds              refund, batch, deposit, posted_at, fund, state, amount
+  Real money is fund CIVIC with state PAID, inside the window.
+  PAID_TEST is training. VOID paid nobody.
+Archive card history         claim, badge, employee, name, issued_at, revoked_at
+  A claim runs from issued_at until just before revoked_at. A dash: no end.
+The archive's other answers explain themselves and name the next request.
 
-Returns and waivers are complete through settlement close. Only ACCEPTED
-returns received no later than close count. Older returns count too.
-The returns export is in received_at order.
-Only ACTIVE waivers for the evidence date count. A deposit belongs to its
-batch; matching a deposit number in another batch proves nothing here.
-
-The archive entry is in cash-close.txt. Each response describes the next
-request. Keep response headers. Reading slips are for one batch and last
-until the lab is reset. Pages and cursors do not change between readings.
-
-Archive rows (tabs): refund_id, batch, deposit, posted_at, fund, state,
-amount_minor. Only exact CIVIC and PAID within the inclusive window count.
-PAID_TEST is training, VOID does not pay. Amounts are in minor currency units.
-Refund detail: relay basename, event ID, inclusive audit_from and audit_through.
-The relay tree contains those basenames; discover the file below relay/.
-
-Relay fields (pipes): timestamp, event, operation, outcome, session, batch.
-The collector damaged letter case, added spaces around fields, and sometimes
-used CRLF line endings. Each relay file is chronological once case is cleaned.
-Clean these before comparison. Only the exact
-operation RELEASE[prod] and outcome COMMIT record a production payment.
-A preview, retry, other batch or time outside the audit interval is not it.
-
-Session response: batch, session, badge, opened_at, closed_at, confirmation.
-Only CONFIRMED establishes the assigned card holder. The card requires a
-personal code. FAILED is an attempt. The session must be open at the payment:
-opened_at <= payment < closed_at; a dash means it has not closed.
-
-Allocation response (tabs): claim, badge, employee, name, issued_at, revoked_at.
-History is complete. A dash means no revocation. Assignments cover
-[issued_at, revoked_at); use the payment time, not the current host clock.
+relay/*.log                  time | event | operation | outcome | session | batch
+  Damage: letter case, spaces around fields, CRLF. IDs are upper case.
+  Only operation RELEASE[prod] with outcome COMMIT is a real payment, inside
+  the audit times the archive gives for that refund.
 F
-cat > "$c/interviews/06.txt" <<'F'
-Inspector Sen: Name and duty?
-Edda Chen: Records officer. I keep things that other desks prefer to forget.
-Sen: Can a reading slip release a refund?
-Edda: Reading slips do not move money. This is the archive's best feature.
-Sen: Anything odd about the exports?
-Edda: The relay collector eats capitals and leaves crumbs of spaces.
-Sen: Is the first page the whole book?
-Edda: If it were, I would call it the book. Keep the links and the desk header.
-F
-printf '%s\n' 'The closing desk is asking about real money in one settlement window.' | base64 > "$c/hints/01.b64"
-printf '%s\n' 'An absent return is allowed when the same deposit has an active waiver. Deposit numbers belong to batches.' | base64 > "$c/hints/02.b64"
-printf '%s\n' 'The archive gives a desk label, a reading slip and links to later pages. Keep each attached to the next request.' | base64 > "$c/hints/03.b64"
-printf '%s\n' 'curl can display response headers, retain cookies and follow a redirect. A later-page link is another request, not part of the current body.' | base64 > "$c/hints/04.b64"
+n=0
+while IFS= read -r hint; do
+    n=$((n + 1)); base64 <<< "$hint" > "$c/hints/0$n.b64"
+done <<'HINTS'
+curl -i shows the response headers as well as the body. One header is a label the archive wants back: send it with -H on every later request.
+The reading slip is a cookie: save it with -c, send it with -b, and use -L to follow the redirect. Each page's Link header holds the address of the next page. Collect them all in one file.
+Keep only real payments inside the window. Then make a list of batch+deposit pairs that a return or waiver covers, and find the payment that is not in it (join -v 1, comm or awk). This also tests the archivist's theory.
+Ask the archive about that refund. It names one relay file, an event and two times. Clean the file with tr and sed, then keep the committed production release for your batch between those times.
+Ask the archive about the session. Was the card confirmed, and was the session open at the time of the payment?
+Ask for the card's history. Who held it when the payment was made, not before or after?
+HINTS
 
 cat > "$www/index.html" <<'F'
 <!doctype html><html lang="en"><meta charset="utf-8"><title>Quay archive</title>
@@ -428,7 +396,7 @@ case $op in
         [[ -n $detail ]] || error '404 Not Found' 'Wrong id field: no refund in this batch matches.'
         IFS=$'\t' read -r _ _ relay event lo hi <<< "$detail"
         headers; printf '\r\nrelay=%s\nevent=%s\naudit_from=%s\naudit_through=%s\n' "$relay" "$event" "$lo" "$hi"
-        printf 'Find this basename under the local relay/ tree. Use formats.txt to clean the collector damage.\nThen GET %s?op=session&batch=%s&id=SESSION_ID with the desk header and cookie.\n' "$base" "$batch"
+        printf 'Find this file in the local relay/ folder. Use formats.txt to clean the collector damage.\nThen GET %s?op=session&batch=%s&id=SESSION_ID with the desk header and cookie.\n' "$base" "$batch"
         ;;
     session)
         require id '^SS-[0-9]+$'

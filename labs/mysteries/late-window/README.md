@@ -24,8 +24,7 @@ audit_event: EVENT IDENTIFIER
 Use the full name and identifiers exactly as recorded. Key order does not
 matter. Scratch files may stay anywhere in the case directory.
 
-Optional hints are numbered from 01 to 04. Open one with
-`base64 -d /home/learner/cases/late-window/hints/01.b64`, changing the number
-when you want a later hint. The interviews are optional too.
+Stuck? There is one hint per step, 01 to 06:
+`base64 -d /home/learner/cases/late-window/hints/01.b64`
 
 Check: `make lab-check NAME=late-window` (from the repo root, on your host).

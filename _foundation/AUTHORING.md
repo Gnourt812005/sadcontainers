@@ -38,6 +38,27 @@ One box, no network and no forge: `labs/git/<name>/` with a one-line `Containerf
 - `break.sh` must leave no clues: no extra branches, stashes, odd reflog entries or temp clones, unless the story explains them.
 - The README tells the story and the wanted end state exactly (branch names, what must be pushed), without naming a git command or concept that gives the method away.
 
+## Mysteries
+A mystery is a chain of stages, each leading to the next. Design every stage in this order:
+1. **Clue:** the one fact this stage gives (e.g. the missing seal).
+2. **Distraction:** a believable wrong answer *to this clue*. It must mean something in the story, and a record must prove it wrong.
+3. **Way in:** the command practice that reaches the clue and rules out the distraction (e.g. compare two lists, match a whole word, filter by time). More than one way is fine.
+
+Write the stages as a table in a comment at the top of `break.sh` (clue · distraction · way in), and give one hint per stage, in order.
+
+- **Good distraction:** the same cart also went out the day before; a real permit for another crate; a witness who names the wrong person. Best when they form one false trail the player can follow and disprove.
+- **Bad distraction (noise):** one list split into files for no reason, extra files nobody needs, long text, chatter that proves nothing.
+- **Every file has a purpose.** Split files only when choosing the right one is part of the solution (by day, by gate).
+- **Give the first step, never the route:** the opening note is short and points at one place to begin. No list of what links to what.
+- **The clue names the next place:** folders are ordinary places (gate, garage, canteen), all visible from the start. A clue mentions a real thing (a van, a badge, a meal), and the player works out where such a thing is recorded.
+- **Clues are things people saw or found, not IDs to copy.** Let the player combine a few to narrow a list, with a false suspect who fits all but one.
+- **Remind, don't direct:** if players may forget a place, let a wrong answer raise a question in the story ("What do they say about that night?"). Never name the file or say how many suspects are left.
+- **No guessing:** when a short list could be tried one by one, `check` allows two wrong verdicts, then closes the case (new records on restart). Count only new, complete verdicts, and say so in the README. See `quiet-yard/check.sh`.
+- **Missing a clue is fair** when it was on screen or one line below (a cut-off `grep` is the player's mistake). Missing it because nothing pointed there is ours.
+- **Test the traps:** `check` must reject the answer each distraction leads to.
+- Harder means more reasoning per stage, not more reading.
+- Random data must not mark the case: shuffle file order, give other records the same shapes, notes and alibis.
+
 ## Steps
 1. Write the files.
 2. `make lab-verify NAME=<name>` until it prints `✅ VERIFIED`. It boots fresh, runs break, requires check to **fail**, runs solution, requires check to **pass**.

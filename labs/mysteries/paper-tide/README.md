@@ -22,7 +22,7 @@ badge: BADGE IDENTIFIER
 
 Use the full name and identifiers exactly as recorded.
 
-Optional hints are numbered 01 to 04; open one with
+Stuck? There is one hint per step, 01 to 06:
 `base64 -d /home/learner/cases/paper-tide/hints/01.b64`.
 
 Check: `make lab-check NAME=paper-tide` (from the repo root, on your host).

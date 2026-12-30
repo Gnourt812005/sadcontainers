@@ -1,5 +1,18 @@
 #!/usr/bin/env bash
 # SPOILER: builds a working market day around one misused bench order.
+#
+# Stage                 Distraction                              Way in
+# 1 bad ticket          six thousand tickets, many at zero       exact field match (awk, grep -w)
+#   -> kiosk, revision  during booked tests
+# 2 the write -> trace  the longer kiosk number (QK-27/QK-270);  whole-word match, fixed strings,
+#                       previews, failures, bench writes         a time window
+# 3 trace -> session    a -RETRY of the same trace               clean case, spaces and CRLF (tr, sed)
+# 4 session -> badge    a failed login with someone else's card  filter on the outcome
+# 5 badge -> person     past and later holders of a shared card  join two lists on time (comm, awk)
+# 6 order               a real order, but for the bench          compare every field
+#
+# The attendant's story is one false trail: that person did set the longer
+# kiosk to zero, under a valid order, and holds the shared card today.
 set -euo pipefail
 export LC_ALL=C
 case_dir=/home/learner/cases/paper-tide
@@ -7,9 +20,7 @@ private=/var/lib/sadcontainers/paper-tide
 seed=${LAB_SEED:-$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')}
 seed=$((seed % 1000000000))
 rm -rf "$case_dir" "$private"
-mkdir -p "$case_dir"/{telemetry,exports,collector,access,registry,people,orders,hints,interviews} "$private"
-# Pre-create a small archive grid; no process is needed for an individual row.
-mkdir -p "$case_dir"/exports/cabinet-{1..4}/shelf-{1..4}
+mkdir -p "$case_dir"/{exports,hints} "$private"
 
 # Each domain has an independent pool, sampled without replacement, then mixed
 # by random sort keys. Allocation order cannot predict a neighbouring link.
@@ -51,8 +62,8 @@ opening=$(
     function emit(path,line) { print line >> path; close(path) }
     function claim(card,person,from,until,   c) {
         c=take("claim")
-        emit(d "/registry/issued.tsv",c OFS card OFS employee[person] OFS from)
-        if (until!="-") emit(d "/registry/revoked.tsv",c OFS until)
+        emit(d "/issued.tsv",c OFS card OFS employee[person] OFS from)
+        if (until!="-") emit(d "/revoked.tsv",c OFS until)
     }
     function rotation(card,first,second,third,fourth,   a,b,c,e,until) {
         a=previous sprintf("T%02d:%02d:%02dZ",8+int(rand()*2),int(rand()*60),int(rand()*60))
@@ -94,16 +105,7 @@ opening=$(
         if (rand()<0.25) retry[n]="TRACE=" tr "-RETRY | SESSION=" s " | TERMINAL=" sessionTerminal[s]
     }
     function order(o,k,setting,env,from,until) {
-        emit(d "/orders/" o ".tsv",o OFS kiosk[k] OFS setting OFS env OFS stamp(from) OFS stamp(until))
-    }
-    function interview(slot,duty,a,b,c,e,f,   path,p) {
-        path=sprintf("%s/interviews/%02d.txt",d,slot); p=name[slot] ": "
-        emit(path,name[slot] " - " duty)
-        emit(path,"Inspector Sen: How was the shift?"); emit(path,p a)
-        emit(path,"Inspector Sen: Any friction at work?"); emit(path,p b)
-        emit(path,"Inspector Sen: Anything I should ask about?"); emit(path,p c)
-        emit(path,"Inspector Sen: Where is that recorded?"); emit(path,p e)
-        emit(path,"Inspector Sen: Anything to add?"); emit(path,p f)
+        emit(d "/orders.tsv",o OFS kiosk[k] OFS setting OFS env OFS stamp(from) OFS stamp(until))
     }
     BEGIN { srand(seed) }
     { ids[$1,++count[$1]]=$3 }
@@ -116,7 +118,7 @@ opening=$(
         culprit=1+int(rand()*4)
         for (i=1;i<=60;i++) {
             employee[i]=take("employee"); name[i]=take("name")
-            emit(d "/people/" employee[i] ".txt","Employee=" employee[i] "\nName=" name[i] "\nDepartment=Market Works")
+            emit(d "/people.tsv",employee[i] OFS name[i])
         }
         for (i=1;i<=120;i++) badge[i]=take("badge")
         for (i=1;i<=80;i++) terminal[i]=take("terminal")
@@ -132,7 +134,7 @@ opening=$(
             if (candidate!=kiosk[1] && candidate!=kiosk[2] && substr(candidate,4)+0>=10) kiosk[++nk]=candidate
         }
         for (k=1;k<=40;k++) {
-            auditPath[k]=sprintf("%s/exports/cabinet-%d/shelf-%d/audit-%s.tsv",d,1+int(rand()*4),1+int(rand()*4),kiosk[k])
+            auditPath[k]=sprintf("%s/exports/audit-%s.tsv",d,kiosk[k])
             currentRevision[k]=take("revision"); currentSetting[k]="NORMAL"
             lastGood[k]=stamp(28800)
         }
@@ -249,136 +251,93 @@ opening=$(
         # Walk the clock once: logs and collector arrivals are chronological,
         # and telemetry always reflects the last completed production write.
         for (t=28800;t<=72000;t++) {
-            for (n=sessionHead[t];n;n=sessionNext[n]) emit(d "/access/sessions.tsv",sessionLine[n])
+            for (n=sessionHead[t];n;n=sessionNext[n]) emit(d "/sessions.tsv",sessionLine[n])
             for (n=auditHead[t];n;n=auditNext[n]) {
                 k=auditKiosk[n]; emit(auditPath[k],auditLine[n])
-                emit(d "/collector/request-spool.txt",spoolLine[n])
-                if (n in retry) emit(d "/collector/request-spool.txt",retry[n])
+                emit(d "/spool.txt",spoolLine[n])
+                if (n in retry) emit(d "/spool.txt",retry[n])
                 if (live[n]) { currentRevision[k]=auditRevision[n]; currentSetting[k]=auditSetting[n] }
             }
             for (n=jobHead[t];n;n=jobNext[n]) {
                 k=jobKiosk[n]
                 if (currentSetting[k]=="NORMAL") lastGood[k]=stamp(t)
-                emit(d "/telemetry/jobs.tsv",jobID[n] OFS kiosk[k] OFS stamp(t) OFS lastGood[k] OFS currentRevision[k] OFS currentSetting[k])
+                emit(d "/jobs.tsv",jobID[n] OFS kiosk[k] OFS stamp(t) OFS lastGood[k] OFS currentRevision[k] OFS currentSetting[k])
             }
         }
-        # Even a quiet cabinet has its one documented export.
+        # Even a quiet kiosk has its one documented export.
         for (k=1;k<=40;k++) { printf "%s", "" >> auditPath[k]; close(auditPath[k]) }
-        interview(1,"Market desk",
-            "The queue went round the complaint box. Good planning, in a way.",
-            "Controls calls a ticket a successful output. I call it a small promise.",
-            "I muted the desk bell. People can complain without percussion.",
-            "The print jobs have the times. My memory has lunch in the middle.",
-            "All four of us use the controls. None of us owns the queue.")
-        interview(2,"Printer controls",
-            "The printer followed instructions. That is the usual trouble.",
-            "The desk wants a button marked Make Everyone Happy. I quoted for it.",
-            "I keep old control settings. Scheduling calls that a private archive.",
-            "The equipment exports distinguish a preview from a completed write.",
-            "Cards move between duties. The registry should know more than gossip.")
-        interview(3,"Equipment testing",
-            "A rehearsal should finish before the audience arrives.",
-            "Scheduling books the bench as if it were a quiet seaside cottage.",
-            "I have sent a counter-zero test while customers were waiting nearby.",
-            "Orders say where a test belongs. The live and bench controls look alike.",
-            "A test ticket makes a poor apology. I have tried.")
-        interview(4,"Service scheduling",
-            "The form has a box for everything except a crowd.",
-            "Testing treats a booked hour as a suggestion. I keep the suggestions.",
-            "I move work between slots without calling the desk every time.",
-            "Read the order times. A real order can still be used badly.",
-            "The card cupboard has a sign-out system. The registry is the tidy version.")
-        emit(d "/interviews/05.txt","Tomi Bell - Queue attendant\nInspector Sen: What happened?\nTomi Bell: Everyone went to zero. Nobody got there.\nInspector Sen: Did you see the controls?\nTomi Bell: No. The desk faces away from progress.\nInspector Sen: Who had access?\nTomi Bell: The four duty staff. The cupboard changes hands.\nInspector Sen: Any advice?\nTomi Bell: Start with the print jobs. Tickets remember the time.\nInspector Sen: Anything else?\nTomi Bell: Please do not put this interview in the queue.")
+        # Everything the witness says is true, and none of it is the answer.
+        w=name[holder[4]]; short=substr(kiosk[1],4); long=substr(kiosk[2],4)
+        emit(d "/interview.txt","Tomi Bell, queue attendant\n")
+        emit(d "/interview.txt","Sen:  Who did this?")
+        emit(d "/interview.txt","Bell: " w ". I watched them set a kiosk to counter zero, just before it went wrong.")
+        emit(d "/interview.txt","Sen:  Which kiosk?")
+        emit(d "/interview.txt","Bell: " long ". Or " short ". It is a small label.")
+        emit(d "/interview.txt","Sen:  Anything else?")
+        emit(d "/interview.txt","Bell: The shared card. " w " has it. Go and look.")
         print day,firstBad
     }'
 )
 IFS=$'\t' read -r evidence_date first_bad <<< "$opening"
 cat > "$case_dir/incident.txt" <<NOTE
-Inspector Leila Sen - Market Works Office
-Date: $evidence_date
+Inspector Sen, Market Works, $evidence_date
+
+One kiosk began printing tickets for counter zero. There is no counter zero.
+Start with this ticket in jobs.tsv: it names the kiosk and its configuration.
 First bad print: $first_bad
 
-The queue has become a circle. The complaint box is now inside it.
-There is no counter zero. I checked the building plan twice.
-Start with telemetry/jobs.tsv and trace the change behind this ticket.
-Find who made the unauthorized production change.
-The four duty staff have left interviews. Reading them is optional.
+What links to what (fields are in formats.txt):
+  jobs.tsv         ticket  -> kiosk, revision, time
+  exports/         one audit file per kiosk: revision -> trace and work order
+  spool.txt        trace   -> session (this export was damaged on the way)
+  sessions.tsv     session -> badge
+  issued.tsv, revoked.tsv    badge -> employee, over time
+  people.tsv       employee -> name
+  orders.tsv       work order -> what it allows
 
-Leave /home/learner/verdict.txt with these three keys:
-culprit: FULL NAME
-apply_trace: TRACE IDENTIFIER
-badge: BADGE IDENTIFIER
-
-Keep the case records unchanged. Scratch notes are welcome.
-Open a hint: base64 -d /home/learner/cases/paper-tide/hints/01.b64
-Hints run from 01 to 04. Later numbers are more direct.
-
-I kept the tickets. Nobody has asked for them back.
+I also spoke to the queue attendant: interview.txt. Certain of everything.
 NOTE
 cat > "$case_dir/formats.txt" <<'FORMATS'
-Market export notes
+Tables are tab-separated, without headers. All times are UTC.
 
-Tables use tabs, have no headers, and contain no tabs inside fields.
-Timestamps are zero-padded ISO 8601 UTC. Host time does not matter.
-Names are unique. Identifiers are case-sensitive except in the collector.
-These records cover the whole market shift, including bench work.
-
-telemetry/jobs.tsv
-  job, kiosk, printed_at, last_good_at, revision, condition
-  Samples occur at the end of a second, after completed writes.
-  last_good_at is the latest NORMAL sample, including the row itself.
-  To explain a bad sample: last_good_at < write time <= printed_at.
-
-exports/**/audit-<kiosk>.tsv
-  timestamp, kiosk, revision, opcode, setting, outcome, trace, work_order
-  Each kiosk has one export, somewhere in the cabinets and shelves.
-  APPLY[prod] with OK changes the live kiosk. APPLY[bench] is a test.
-  Preview, prefixed opcodes, other environments and failures do not apply.
-  A revision belongs to a configuration; a write may repeat a revision.
-
-collector/request-spool.txt
-  trace=identifier | session=identifier | terminal=identifier
-  Arrival order follows audit time. A -RETRY suffix is a separate request.
-  CRLF, letter case and ordinary spaces around fields, = and | may vary.
-  Token characters are intact. Canonical identifiers are uppercase.
-
-access/sessions.tsv
-  timestamp, session, event, badge, outcome, terminal
-  IDs are never reused. At most one OPEN succeeds; CLOSE ends use.
-  OPEN with OK confirms a card and personal code. Attempts do not.
-  One session may carry several writes. Its terminal stays the same.
-
-registry/issued.tsv
-  claim, badge, employee, issued_at
-registry/revoked.tsv
-  claim, revoked_at
-  A claim applies [issued_at, revoked_at). No revocation means no end.
-  Claims on a card never overlap. The snapshot is after the shift.
-
-people/E-*.txt
-  Employee=identifier, Name=full name, Department=department
-orders/WO-*.tsv
-  order, kiosk, allowed_setting, environment, starts_at, ends_at
-  An order permits only that kiosk, setting and environment, within
-  its inclusive time bounds. A genuine order is not blanket permission.
+jobs.tsv       job, kiosk, printed_at, last_good_at, revision, condition
+  The change behind a bad ticket: last_good_at < change <= printed_at.
+exports/audit-<kiosk>.tsv
+               time, kiosk, revision, operation, setting, outcome, trace, work_order
+  Only operation APPLY[prod] with outcome OK changes a live kiosk.
+spool.txt      trace=ID | session=ID | terminal=ID
+  Damage: letter case, spaces around fields, CRLF. IDs are upper case.
+  A trace ending in -RETRY is a different request.
+sessions.tsv   time, session, event, badge, outcome, terminal
+  OPEN with OK means the card and its personal code were confirmed.
+issued.tsv     claim, badge, employee, issued_at
+revoked.tsv    claim, revoked_at
+  A claim runs from issued_at until just before revoked_at, if it has one.
+people.tsv     employee, name
+orders.tsv     order, kiosk, setting, environment, starts_at, ends_at
+  An order allows only that kiosk, setting and environment, in that time.
 FORMATS
+# Order by random ID: construction order would put the case at the top.
+for f in people orders; do
+    sort "$case_dir/$f.tsv" > "$private/$f"
+    mv "$private/$f" "$case_dir/$f.tsv"
+done
 # Registry exports follow event time, rather than card construction order.
-sort -t $'\t' -k4,4 "$case_dir/registry/issued.tsv" > "$private/issued"
-mv "$private/issued" "$case_dir/registry/issued.tsv"
-sort -t $'\t' -k2,2 "$case_dir/registry/revoked.tsv" > "$private/revoked"
-mv "$private/revoked" "$case_dir/registry/revoked.tsv"
-cat <<'HINT' | base64 > "$case_dir/hints/01.b64"
-The first bad ticket names a revision. A similar change to another revision cannot explain it.
-HINT
-cat <<'HINT' | base64 > "$case_dir/hints/02.b64"
-The collector damaged presentation, not token characters. Its export note lists every kind of damage.
-HINT
-cat <<'HINT' | base64 > "$case_dir/hints/03.b64"
-The physical card has a history. Ask who held it at the write time.
-HINT
-cat <<'HINT' | base64 > "$case_dir/hints/04.b64"
-comm -23 can remove claims already revoked from claims already issued, once both lists are sorted.
-HINT
+sort -t $'\t' -k4,4 "$case_dir/issued.tsv" > "$private/issued"
+mv "$private/issued" "$case_dir/issued.tsv"
+sort -t $'\t' -k2,2 "$case_dir/revoked.tsv" > "$private/revoked"
+mv "$private/revoked" "$case_dir/revoked.tsv"
+n=0
+while IFS= read -r hint; do
+    n=$((n + 1)); base64 <<< "$hint" > "$case_dir/hints/0$n.b64"
+done <<'HINTS'
+Find the ticket's own line in jobs.tsv with grep. Note the kiosk, the revision, and the two times: the change happened between them.
+Open the audit file for exactly that kiosk. Filter by revision and time, then keep only live changes that worked. grep -F treats the brackets in APPLY[prod] as plain text.
+Clean spool.txt into a scratch copy first: tr can fix letter case and remove \r, sed can remove the extra spaces. Then match the whole trace.
+One session can have several lines in sessions.tsv. Which one shows that the card and code were confirmed?
+The card changed hands. List every claim on that badge, look up when each one was revoked, and ask who held it at the time of the change, not who holds it now.
+Compare the work order with the change field by field: kiosk, setting, environment, time. This also tests the attendant's story.
+HINTS
 # Learners can add notes anywhere; only the original contents are sealed.
 chown -R learner:learner "$case_dir"
 find "$case_dir" -type f -exec chown root:root {} + -exec chmod 0644 {} +
