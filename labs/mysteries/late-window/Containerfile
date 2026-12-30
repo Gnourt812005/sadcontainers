@@ -1,0 +1,8 @@
+FROM localhost/labs-base:1
+# lighttpd: a small web server whose CGI support passes custom request headers
+# and POST bodies to the script (mini-httpd does neither reliably).
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends lighttpd \
+ && useradd --system --user-group --no-create-home --shell /usr/sbin/nologin caseweb \
+ && systemctl disable lighttpd.service \
+ && rm -rf /var/lib/apt/lists/*

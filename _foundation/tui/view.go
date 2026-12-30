@@ -247,7 +247,13 @@ func (m model) resultView() string {
 		head = yellow.Render("Gave up")
 	}
 	lines := []string{m.labHeader(), "", head}
-	if m.reason != "" {
+	switch {
+	case m.outcome == "passed":
+		// Most checks say nothing much on success; only an epilogue has several lines.
+		if strings.Contains(m.reason, "\n") {
+			lines = append(lines, "", m.reason)
+		}
+	case m.reason != "":
 		lines = append(lines, "", dim.Render("check said: "+m.reason))
 	}
 	if m.flash != "" {

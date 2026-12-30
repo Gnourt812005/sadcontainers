@@ -35,5 +35,6 @@ A lab lives in `labs/<topic>/<name>/`. Create a topic folder only with its first
 | `containers` | `stack` labs: compose, container networking, images |
 | `git` | everyday git trouble: branches, history, remotes, conflicts |
 | `text` | data tasks: logs, CSV, finding/counting |
+| `mysteries` | detective cases solved with shell tools |
 
 **Tags vs topics:** a lab lives in one topic folder and carries **tags** in its README (`**Level:** … · **Tags:** …`) for filtering: `make list TAG=systemd`.

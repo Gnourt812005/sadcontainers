@@ -231,7 +231,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case msg.ok:
 			m.took = time.Since(m.started)
-			return m.finish("passed", "")
+			return m.finish("passed", msg.reason)
 		case m.timeUp():
 			return m.finish("timeout", msg.reason)
 		case m.fromShell:

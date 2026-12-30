@@ -65,13 +65,17 @@ func exitCode(err error) int {
 }
 
 // Check runs check.sh. ok=false with a nil error means "not solved yet";
-// the output carries check.sh's one-line reason.
+// the output carries check.sh's one-line reason (or, when solved, its epilogue).
 func (r Runner) Check(lab Lab) (ok bool, reason string) {
 	out, err := r.run("check", lab.Name)
 	// lab.sh prints check.sh's reason, then its own PASS/FAIL line: keep the reason.
 	lines := strings.Split(out, "\n")
 	if len(lines) > 1 {
-		reason = strings.Join(lines[:len(lines)-1], " ")
+		sep := " "
+		if err == nil {
+			sep = "\n" // a solved mystery prints an epilogue: keep its lines
+		}
+		reason = strings.Join(lines[:len(lines)-1], sep)
 	}
 	return err == nil, reason
 }
