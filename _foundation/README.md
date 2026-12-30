@@ -7,7 +7,7 @@ _foundation/
 ├── base/Containerfile        # Debian 13 + real systemd + learner user; built once
 ├── base/{pg,mariadb,build,git}/  # shared flavors (labs-base-pg/-mariadb/-build/-git): heavy packages stored once
 ├── base/lab-timer.sh         # countdown in the prompt during timed sessions
-├── base/lab-shell.sh         # in-lab commands: help, task, check, giveup
+├── base/lab-shell.sh         # in-lab commands: help, task, check, giveup, F2 popup
 ├── base/stack-rc.sh          # host shell setup for stack (compose) labs
 ├── tools/lab.sh              # start · up · shell · timer · check · reset · rm · verify · down · clean · list (wrapped by ../Makefile)
 ├── tui/                      # Go TUI (Bubble Tea): browse, filter, timed play; drives lab.sh

@@ -35,7 +35,7 @@ make lab-clean                  # lab-down + the shared base images (ALL=1: + th
 
 ## Playing
 
-**In `make tui`:** `tab` switches topic in the sidebar, `/` searches, `l`/`s`/`t` filter by level, status and tag. Pick a lab and press enter. You get a shell inside it with a countdown in the prompt. In the lab, `help` lists the lab commands: `task` shows the task again, `check` checks your fix (on failure you're back in the shell with the reason), `giveup` ends the attempt, `exit` pauses to the menu. When time runs out it checks for you. `make lab` gives the same commands, without a timer. Your results are saved locally (`_foundation/progress.json`, not committed).
+**In `make tui`:** `tab` switches topic in the sidebar, `/` searches, `l`/`s`/`t` filter by level, status and tag. Pick a lab and press enter. You get a shell inside it with a countdown in the prompt. In the lab, press `F2` at the prompt to open or close a popup with the task and commands (your half-typed command stays). `help` lists the lab commands: `task` prints the task, `check` checks your fix (on failure you're back in the shell with the reason), `giveup` ends the attempt, `exit` pauses to the menu. When time runs out it checks for you. `make lab` gives the same commands, without a timer. Your results are saved locally (`_foundation/progress.json`, not committed).
 
 **Disk:** when a lab ends (TUI finish, `giveup`, `lab.sh rm`) its containers *and* images are removed, so only the shared bases stay (`labs-base` and flavors like `labs-base-pg`, about 1.5 GB when all are built; a flavor is built the first time a lab needs it). Replaying a lab rebuilds it (seconds to a minute, needs network for apt). `LAB_KEEP_IMAGES=1` keeps a lab's images.
 
