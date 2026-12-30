@@ -1,0 +1,23 @@
+services:
+  audit:
+    image: localhost/lab-image-fails-secret-audit-base:1
+    build:
+      context: .
+      dockerfile: Containerfile.base
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_grace_period: 1s
+    command: ["sleep", "infinity"]
+    volumes: ["audit-state:/state"]
+  app:
+    image: localhost/lab-image-fails-secret-audit-app:release
+    build:
+      context: .
+      dockerfile: Containerfile.base
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_grace_period: 1s
+    command: ["python3", "/opt/server.py"]
+    ports:
+      - "127.0.0.1:8944:8080"
+
+volumes:
+  audit-state: {}

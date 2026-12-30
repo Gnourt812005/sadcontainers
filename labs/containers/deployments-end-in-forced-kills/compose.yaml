@@ -1,0 +1,15 @@
+services:
+  renderer:
+    build:
+      context: .
+      dockerfile: Containerfile
+    labels: ["io.github.platform-engineer.labs=1"]
+    stop_signal: SIGTERM
+    stop_grace_period: 2s
+    entrypoint: ["/bin/bash", "/srv/entrypoint.sh"]
+    ports:
+      - "127.0.0.1:8945:8080"
+    volumes:
+      - ./entrypoint.sh:/srv/entrypoint.sh:ro
+      - ./app.py:/srv/app.py:ro
+      - ./data:/data

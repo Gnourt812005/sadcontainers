@@ -84,6 +84,14 @@ build() {
   fi
 }
 
+# Compose volumes of one project, or of every lab-* project. "down -v" misses
+# volumes no service mounts, and a leftover would leak old data into a replay.
+stack_volumes_rm() {
+  local vols
+  vols=$(podman volume ls -q --filter "label=io.podman.compose.project${1:+=${1}}" | grep '^lab-' || true)
+  [[ -z $vols ]] || podman volume rm $vols >/dev/null 2>&1 || true
+}
+
 stack_rm() {
   local name=$1 ids
   if [[ -f "$(work_dir "$name")/compose.yaml" ]]; then
@@ -92,6 +100,7 @@ stack_rm() {
   # Belt and braces: anything left in this project that carries our label.
   ids=$(podman ps -aq --filter "label=$LABEL" --filter "label=io.podman.compose.project=lab-$name")
   [[ -z $ids ]] || podman rm -f -t 0 $ids >/dev/null
+  stack_volumes_rm "lab-$name"
   rm -rf -- "$(work_dir "$name")"
 }
 
@@ -290,6 +299,7 @@ case "$cmd" in
     # Stack labs also leave compose networks named lab-<name>_*; remove only those.
     nets=$(podman network ls -q --filter "label=io.podman.compose.project" | grep '^lab-' || true)
     [[ -z $nets ]] || podman network rm -f $nets >/dev/null
+    stack_volumes_rm
     rm -rf -- "$WORK_ROOT"
     echo "removed $(wc -w <<<"$ids") lab container(s)"
     if [[ $cmd == down ]]; then

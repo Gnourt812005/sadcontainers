@@ -1,0 +1,2 @@
+FROM localhost/labs-base:1
+RUN apt-get update && apt-get install -y --no-install-recommends python3 iputils-ping nftables tcpdump && rm -rf /var/lib/apt/lists/*

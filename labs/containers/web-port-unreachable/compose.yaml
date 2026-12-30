@@ -1,0 +1,16 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Containerfile
+    labels: ["io.github.platform-engineer.labs=1"]
+    env_file: [web.env]
+    command: ["python3", "-u", "/opt/tracking/app.py"]
+    ports:
+      - "127.0.0.1:8941:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl --noproxy '*' -fsS http://127.0.0.1:$${WEB_PORT}/health >/dev/null"]
+      interval: 2s
+      timeout: 1s
+      retries: 5
+    stop_grace_period: 1s

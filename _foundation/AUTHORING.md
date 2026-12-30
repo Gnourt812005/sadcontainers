@@ -55,4 +55,8 @@ One box, no network and no forge: `labs/git/<name>/` with a one-line `Containerf
 ## Gotchas
 - With `pipefail`, never write `cmd | grep -q …` in a check: `grep` exits at the first match, `cmd` dies of SIGPIPE, and a correct fix fails at random. Use `cmd | grep … >/dev/null`.
 - `break.sh` output is hidden by `lab.sh`; you only see it when `break.sh` fails.
+- Rootless root has no `SYS_PTRACE`: it can't see another user's `/proc/<pid>/fd`, `/proc/<pid>/exe` or the owner in `ss -p`. In a check, look as that user: `runuser -u <user> -- ss -ltnp`.
+- Checks must survive being run twice, and a player who recreates the whole stack.
+- Compose only creates volumes a service mounts. Create others with `podman volume create --label io.podman.compose.project=$LAB_PROJECT ${LAB_PROJECT}_<name>`, so `lab.sh rm` removes them.
+- Give every stack service `stop_grace_period: 1s` (unless that is the lab): many ignore SIGTERM and stall each recreate for 10 s.
 - Processes started from `podman exec` die with the exec session unless detached (`setsid -f`, redirect stdin/stdout/stderr).

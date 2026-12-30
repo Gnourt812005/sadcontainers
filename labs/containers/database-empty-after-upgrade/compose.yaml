@@ -1,0 +1,17 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Containerfile
+    image: localhost/seed-inventory:1
+    labels: ["io.github.platform-engineer.labs=1"]
+    command: ["python3", "/opt/app.py"]
+    stop_grace_period: 1s
+    ports:
+      - "127.0.0.1:8943:8080"
+    volumes:
+      - inventory:/var/lib/seed-inventory
+volumes:
+  inventory: {}
+  catalogue: {}
+  staging: {}

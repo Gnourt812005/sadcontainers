@@ -1,0 +1,11 @@
+flush ruleset
+table inet payroll {
+    chain input {
+        type filter hook input priority 0; policy drop;
+        iifname "lo" accept
+        ct state established,related accept
+        tcp dport 8081-8082 accept
+        ip saddr 10.213.120.0/24 tcp dport { 8080, 8081 } accept
+        ip saddr 10.213.120.30 tcp dport 8082 accept
+    }
+}
