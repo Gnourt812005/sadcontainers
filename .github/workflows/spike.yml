@@ -1,0 +1,45 @@
+
+# 1. Checkout and inspect the runner. Confirm ls shows your repository.
+# 2. Inspect Podman. Print podman version and podman info; these establish what GitHub’s machine provides.
+# 3. Install podman-compose. Choose an explicit version and print podman-compose --version afterward.
+# 4. Verify log-hog. This tests the systemd box environment.
+# 5. Verify service-stays-down-after-crash. This tests the compose stack environment.
+name: M0 lab spike 
+
+on: 
+  workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  verify-labs:
+    runs-on: ubuntu-24.04 
+    timeout-minutes: 30
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Update env
+        run: |
+          sudo apt-get update
+
+      - name: Inspect runner
+        run: |
+          whoami
+          pwd 
+          ls
+
+      - name: Inspect podman
+        run: |
+          podman version
+          podman info 
+          sudo apt-get install -y podman-compose=1.0.6.1
+          podman-compose --version
+      
+      - name: Verify box lab
+        run: make lab-verify NAME=log-hog
+      
+      - name: Verify stack lab
+        run: make lab-verify NAME=service-stays-down-after-crash
