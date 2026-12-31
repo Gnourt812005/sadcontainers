@@ -35,7 +35,7 @@ jobs:
         run: |
           podman version
           podman info 
-          sudo apt-get install -y podman-compose=1.0.6.1
+          sudo apt-get install -y podman-compose=1.0.6-1
           podman-compose --version
       
       - name: Verify box lab
