@@ -1,28 +1,27 @@
-# paper-tide: a market desk sending everyone to the same place
+# paper-tide: a market sending everyone to the same place
 
-**Level:** Medium · **Time:** 35m · **Tags:** mystery, investigation, records
+**Level:** Medium · **Time:** 45m · **Tags:** mystery, investigation, records
 
-The market's queue-ticket printer has sent everyone to counter zero.
-The market has counters one to twelve.
+The market has ten ticket kiosks and twelve counters. This morning one kiosk
+began sending everybody to counter zero. The queue has become a circle.
 
-Inspector Leila Sen has collected the records at
-`/home/learner/cases/paper-tide/`. Begin with `incident.txt`.
+Inspector Leila Sen has left everything she collected in
+`/home/learner/cases/paper-tide/`. Begin with `note.txt`.
 
-**Task:** identify who made the unauthorized production change that caused
-the bad tickets. Leave the case records unchanged.
+**Task:** find who changed the kiosk, and the exact time the change was saved.
+Leave the case records unchanged; scratch files are fine.
 
-Write `/home/learner/verdict.txt` with these three keys and their values
-from the records:
+Write `/home/learner/verdict.txt` with these two lines, exactly as recorded:
 
 ```text
 culprit: FULL NAME
-apply_trace: TRACE IDENTIFIER
-badge: BADGE IDENTIFIER
+changed_at: HH:MM:SS
 ```
 
-Use the full name and identifiers exactly as recorded.
+Be sure before you run `check`: after two wrong accusations the case is closed,
+and you start again with new records.
 
-Stuck? There is one hint per step, 01 to 06:
-`base64 -d /home/learner/cases/paper-tide/hints/01.b64`.
+Stuck? There is one hint per step, 01 to 07:
+`base64 -d /home/learner/cases/paper-tide/hints/01.b64`
 
 Check: `make lab-check NAME=paper-tide` (from the repo root, on your host).

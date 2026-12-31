@@ -1,65 +1,34 @@
 #!/usr/bin/env bash
-# SPOILER: investigates the public records and submits the resulting verdict.
+# SPOILER: from the complaints to the silent radio, the way a player would go.
 set -euo pipefail
 export LC_ALL=C
 case_dir=/home/learner/cases/paper-tide
-paths=$(cd "$case_dir" && find . -type f | sed 's|^./||')
-
 investigate() {
-    # The opening note identifies a job, not an operator or a kiosk.
-    job=$(sed -n 's/^First bad print: //p' "$case_dir/incident.txt")
-    row=$(awk -F '\t' -v j="$job" '$1==j {print}' "$case_dir/jobs.tsv")
-    [[ -n $row && $(printf '%s\n' "$row" | wc -l) == 1 ]] || return 1
-    IFS=$'\t' read -r _ kiosk hi lo revision condition <<< "$row"
-    [[ $condition == COUNTER_ZERO ]] || return 1
-
-    audit=$(printf '%s\n' "$paths" | awk -F / -v name="audit-$kiosk.tsv" '
-        $1=="exports" && $NF==name {print}
-    ')
-    [[ -n $audit && $(printf '%s\n' "$audit" | wc -l) == 1 ]] || return 1
-    row=$(awk -F '\t' -v k="$kiosk" -v r="$revision" -v lo="$lo" -v hi="$hi" '
-        $1>lo && $1<=hi && $2==k && $3==r &&
-        $4=="APPLY[prod]" && $5=="COUNTER_ZERO" && $6=="OK" {print}
-    ' "$case_dir/$audit")
-    [[ -n $row && $(printf '%s\n' "$row" | wc -l) == 1 ]] || return 1
-    IFS=$'\t' read -r at _ _ _ setting _ trace order <<< "$row"
-
-    # Repair presentation without erasing token boundaries or retry suffixes.
-    mapping=$(tr -d '\r' < "$case_dir/spool.txt" |
-        tr '[:lower:]' '[:upper:]' |
-        sed -E 's/^ +//; s/ +$//; s/ *= */=/g; s/ *\| */|/g' |
-        awk -F '|' -v t="$trace" '$1=="TRACE=" t {
-            sub(/^SESSION=/,"",$2); sub(/^TERMINAL=/,"",$3)
-            print $2 "\t" $3
-        }')
-    [[ -n $mapping && $(printf '%s\n' "$mapping" | wc -l) == 1 ]] || return 1
-    IFS=$'\t' read -r session terminal <<< "$mapping"
-    badge=$(awk -F '\t' -v s="$session" -v t="$at" -v term="$terminal" '
-        $2==s && $1<=t && $3=="OPEN" && $5=="OK" && $6==term {print $4}
-    ' "$case_dir/sessions.tsv")
-    [[ -n $badge && $(printf '%s\n' "$badge" | wc -l) == 1 ]] || return 1
-    closed=$(awk -F '\t' -v s="$session" -v t="$at" '
-        $2==s && $1<=t && $3=="CLOSE" {print}
-    ' "$case_dir/sessions.tsv")
-    [[ -z $closed ]] || return 1
-
-    # A confirmed card identifies its holder at the write, not at the snapshot.
-    employee=$(awk -F '\t' -v b="$badge" -v t="$at" '
-        NR==FNR {if ($2<=t) closed[$1]=1; next}
-        $2==b && $4<=t && !closed[$1] {print $3}
-    ' "$case_dir/revoked.tsv" "$case_dir/issued.tsv")
-    [[ -n $employee && $(printf '%s\n' "$employee" | wc -l) == 1 ]] || return 1
-    name=$(awk -F '\t' -v e="$employee" '$1==e {print $2}' "$case_dir/people.tsv")
-    [[ -n $name && $(printf '%s\n' "$name" | wc -l) == 1 ]] || return 1
-
-    # Identity is only half the question: compare every grant in the order.
-    grant=$(awk -F '\t' -v o="$order" '$1==o' "$case_dir/orders.tsv")
-    [[ -n $grant && $(printf '%s\n' "$grant" | wc -l) == 1 ]] || return 1
-    IFS=$'\t' read -r _ allowed_kiosk allowed environment starts ends <<< "$grant"
-    [[ $allowed_kiosk != "$kiosk" || $allowed != "$setting" || $environment != prod ||
-        $starts > $at || $ends < $at ]] || return 1
-    printf 'culprit: %s\napply_trace: %s\nbadge: %s\n' "$name" "$trace" "$badge"
+  # Each step must leave exactly one answer, or the records are not intact.
+  one() { [[ -n $1 && $1 != *$'\n'* ]]; }
+  day=$(sed -n 's/^Inspector Sen, //p' "$case_dir/note.txt"); one "$day" || return 1
+  # Complaints: the stall that hears about counter zero most often.
+  stall=$(grep -i 'counter zero' "$case_dir/complaints/book.txt" | awk '{print $2}' | sort | uniq -c | sort -rn | awk 'NR==1 {print $2}'); one "$stall" || return 1
+  # Kiosk roll: the save, and the card, just before the first wrong ticket.
+  before=$(sed '/counter 0$/q' "$case_dir/kiosks/$stall.txt" | tail -n 8)
+  at=$(awk '/settings saved/ {t=$1} END {print t}' <<< "$before"); one "$at" || return 1
+  colour=$(awk '/panel opened/ {t=$4} END {print t}' <<< "$before"); one "$colour" || return 1
+  # Card book: who had that card out at that minute?
+  holder=$(tr -d '\r' < "$case_dir/cards/book.txt" | tr 'A-Z' 'a-z' | sed 's/ *| */|/g' |
+    awk -F '|' -v c="$colour card" -v t="${at%:*}" '$3==c && $1<=t {h=($2=="out" ? $4 : "")} END {print h}'); one "$holder" || return 1
+  # The holder lent it on: a bandaged thumb, and a job sheet for that hour.
+  grep 'fresh bandage on one thumb' "$case_dir/statements/${holder// /-}.txt" >/dev/null || return 1
+  crew=$(awk -v d="$day" -v k="$stall" -v t="${at%:*}" '
+    FNR==1 {date=$2} /^Kiosk:/ {kiosk=$2} /^Time:/ {from=$2; to=$4}
+    /^Crew:/ && date==d && kiosk==k && from<=t && t<=to {print $2}' "$case_dir"/job-sheets/*.txt); one "$crew" || return 1
+  suspects=$(awk -v t="${at%:*}" '$1<=t && /thumb, bandage/ {print $2 " " $3}' "$case_dir/first-aid/book.txt" | sort -u |
+    comm -12 - <(sort "$case_dir/crews/$crew.txt"))
+  [[ $(wc -l <<< "$suspects") -eq 3 ]] || return 1
+  # Radio: the change was saved within a minute of a call. Who did not answer?
+  call=${at%:*}
+  name=$(comm -23 <(echo "$suspects") <(sed -n "s/^$call  \(.*\): .*/\1/p" "$case_dir/radio/$day.txt" | sort)); one "$name" || return 1
+  printf 'culprit: %s\nchanged_at: %s\n' "$name" "$at"
 }
-
-investigate > /home/learner/verdict.txt
+verdict=$(investigate)
+printf '%s\n' "$verdict" > /home/learner/verdict.txt
 chown learner:learner /home/learner/verdict.txt

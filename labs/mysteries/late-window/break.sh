@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
-# SPOILER: constructs one uncovered payment among ordinary archive records.
+# SPOILER: builds a payments website and a day of records around one bad refund.
 #
-# Stage                Distraction                               Way in
-# 1 reach the archive  the entry page alone looks complete       curl -i: read headers, send one back
-# 2 all the payments   page one looks like the whole list        cookies, POST, follow Link headers
-# 3 the refund         training, void and waived refunds; the    filter, then compare on batch and
-#                      same deposit number in another batch      deposit together (join, awk)
-# 4 refund -> session  preview, retry and another batch under    clean the export, fixed strings,
-#                      the same event                            a time window
-# 5 session -> badge   a failed login on another card            read the confirmation
-# 6 badge -> person    earlier and later holders of the card     compare times
+# Stage (place)        Clue -> next place               Distraction                      Way in
+# 1 the website        sign the visitors' book, wear     page one looks like the whole    curl: POST, cookie,
+#                      the badge, turn every page        list                             headers, a loop
+# 2 shed + letters     the one paid slip that is not     void and practice refunds; the   grep -o, sort, comm
+#                      back and not excused              same number in another colour;
+#                                                        a letter that says no
+# 3 refund page        paid through the website, at a    -                                curl
+#    -> server log     minute; which address paid it     others looked at it; a refused   awk on an access log
+#                                                        attempt; a longer number
+# 4 leases             which laptop had that address     other laptops had it that day    last match before a time
+# 5 laptop, statement  the owner went home early; the    the owner looks guilty           read a card, then a
+#    -> doors          room uses it to look up hours                                      person
+# 6 server log again   three people looked up their      the same address earlier, when   filter by address and
+#    -> timesheets     hours on it around then           it was another laptop            time, curl in a loop
+# 7 doors              one of the three was in the       one left just before, one came   state at a moment
+#                      room at that minute               just after
 #
-# The archivist's story is one false trail: that refund is real and has no
-# return, but it was voided, so no money moved.
+# The habit of looking up your own hours gives the culprit away.
 set -euo pipefail
 export LC_ALL=C
 c=/home/learner/cases/late-window
@@ -20,452 +26,266 @@ p=/var/lib/quay-archive/evidence
 www=/srv/quay-archive/www
 state=/var/lib/sadcontainers/late-window
 seed=${LAB_SEED:-$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')}
-[[ $seed =~ ^[0-9]+$ ]] || { echo 'LAB_SEED must be an unsigned integer.'; exit 1; }
-mkdir -p "$c"/{reconciliation,relay,hints} "$p" "$www" "$state" /run/quay-archive/readers
-chmod 700 "$state"
-
-# Identifiers are allocated once per domain. Every payment gets the same
-# detail, relay and card history, so the interesting one has no special shape.
-awk -v seed="$seed" -v c="$c" -v p="$p" '
-function id(prefix, width,    n,k) {
-    do { n=int((0.1+0.9*rand()) * (10^width)); k=prefix SUBSEP n } while (used[k])
-    used[k]=1
-    return sprintf("%s-%0*d", prefix, width, n)
-}
-function emit(file, text, key) {
-    if (key == "") key=sprintf("%.12f",rand())
-    printf "%s\t%s\n", key, text > file
-}
-function sample(lo,hi) { return lo+int(rand()*(hi-lo+1)) }
-function stamp(seconds,date) {
-    if(date=="") date=day
-    return sprintf("%sT%02d:%02d:%02dZ",date,int(seconds/3600),int(seconds/60)%60,seconds%60)
-}
-# Small exports should not acquire repeated clock values just by rounding.
-# Allocate their timestamps without replacement, as with their identifiers.
-function clock(lo,hi,scope,date,    t,k) {
-    if(date=="") date=day
-    do { t=sample(lo,hi); k=scope SUBSEP date SUBSEP t } while(clocked[k])
-    clocked[k]=1
-    return t
-}
-function returned(b,d,t,state) {
-    emit(c "/reconciliation/returns.tsv",b "\t" d "\t" t "\t" state "\t" id("RT",6),t)
-}
-function relay(file,t,e,op,out,s,b,    text) {
-    text=t " | " e " | " op " | " out " | " s " | " b
-    if (rand()<0.5) text=tolower(text)
-    if (rand()<0.4) gsub(/ \| /,"|",text)
-    if (rand()<0.5) text=text "\r"
-    # Keep the sort key clean even when the exported line has case damage.
-    emit(file,text,toupper(t))
-}
-BEGIN {
-    srand(seed)
-    split("Amina Diallo;Linh Pham;Omar Haddad;Sofia Reyes;Dev Patel;Mina Okafor;Bao Tran;Salma Haddad;Luis Costa;Noura Elmi;Iris Novak;Ravi Menon;Aya Sato;Tariq Ali;Noor Hassan;Elena Marin;Mateo Silva;Ada Mensah;An Tran;Zara Khan;Pavel Orlov;Ines Duarte;Yara Salem;Jun Park", pool,";")
-    for(i=1;i<=5;i++) {
-        do { x=1+int(rand()*24) } while(taken[x]); taken[x]=1; name[i]=pool[x]
-        badge[i]=id("B",3); employee[i]=id("E",5)
-        do { x=1+int(rand()*5) } while(kindused[x]); kindused[x]=1; kind[i]=x
-    }
-    daynum=10+int(rand()*18); day=sprintf("2026-09-%02d",daynum)
-    previous=sprintf("2026-09-%02d",daynum-1); hour=14+int(rand()*4)
-    window_start=hour*3600+10*60; window_end=hour*3600+50*60
-    start=stamp(window_start); end=stamp(window_end)
-    receipt=id("RC",5); batch=id("BA",5); desk=id("AQ",4); token=id("RD",8)
-    for(i=1;i<=6;i++) other[i]=id("BA",5)
-    pages=4+int(rand()*3); n=pages*40
-    # Rank random sort keys before selecting an interior row. This makes the
-    # constraint explicit without placing a special block of rows at the end.
-    for(i=1;i<=n;i++) key[i]=rand()
-    for(pos=1;pos<=n;pos++) {
-        best=0
-        for(i=1;i<=n;i++) if(!rank[i] && (!best || key[i]<key[best])) best=i
-        rank[best]=pos
-    }
-    for(a=1;a<=5;a++) {
-        do { i=1+int(rand()*n) } while (1+(i-1)%5!=a || (kind[a]==1 && (rank[i]<=40 || rank[i]>n-40 || rank[i]%40==1 || rank[i]%40==0)))
-        salient[i]=kind[a]
-    }
-    note=c "/cash-close.txt"
-    printf "Inspector Sen, Quay Works Office\n\n" > note
-    printf "One real refund in this window has no return and no waiver behind it.\n" > note
-    printf "Start by asking the archive for this receipt. Read the headers too.\n\n" > note
-    printf "Receipt: %s\nDate: %s\nWindow: %s through %s, inclusive.\n",receipt,day,start,end > note
-    printf "Entry: http://127.0.0.1:8787/desk.cgi?op=bulletin&receipt=%s\n\n",receipt > note
-    printf "What links to what (fields are in formats.txt):\n" > note
-    printf "  archive           refunds, then refund -> event and relay file\n" > note
-    printf "  reconciliation/   returns and waivers: what makes a refund legitimate\n" > note
-    printf "  relay/            event -> session (damaged on the way)\n" > note
-    printf "  archive           session -> badge -> who held it, and when\n\n" > note
-    printf "I also spoke to the archivist: interview.txt. Helpful. Fond of a theory.\n" > note
-    emit(p "/bulletins.tsv",receipt "\t" batch "\t" day "\t" start "\t" end "\t" desk "\t" token)
-    for(i=1;i<=6;i++) {
-        base[i]="relay-" id("RL",4) ".log"
-        file[i]=c "/relay/" base[i]
-    }
-    for(i=1;i<=pages;i++) cursor[i]=id("CU",8)
-    for(i=1;i<=pages;i++) emit(p "/pagination.tsv",batch "\t" cursor[i] "\t" ((i-1)*40+1) "\t" (i*40) "\t" (i<pages ? cursor[i+1] : "-"))
-    for(a=1;a<=5;a++) {
-        # A recent handover precedes the window on every card. Short gaps
-        # between claims avoid both overlaps and artificial shared timestamps.
-        handover=clock((hour-2)*3600,(hour-1)*3600+50*60,"allocation")
-        card_from[a]=clock(handover+30,handover+180,"allocation")
-        card_until[a]=clock((hour+2)*3600,22*3600,"allocation")
-        next_issue=clock(card_until[a]+30,card_until[a]+180,"allocation")
-        for(j=0;j<3;j++) {
-            holder=1+(a+j-1)%5
-            issued=(j==0 ? stamp(card_from[a]) : (j==1 ? stamp(clock(8*3600,20*3600,"allocation",previous),previous) : stamp(next_issue)))
-            revoked=(j==0 ? stamp(card_until[a]) : (j==1 ? stamp(handover) : "-"))
-            emit(p "/assignments.tsv",batch "\t" id("CL",5) "\t" badge[a] "\t" employee[holder] "\t" name[holder] "\t" issued "\t" revoked)
-        }
-    }
-    for(i=1;i<=n;i++) {
-        a=1+(i-1)%5; special=salient[i]
-        rf=id("RF",6); dp=id("DP",4); ev=id("EV",6); ss=id("SS",5); alt=id("SS",5)
-        session[i]=ss; deposit[i]=dp
-        # True in every word, except that a voided refund pays nobody.
-        if(special==3) {
-            talk=c "/interview.txt"
-            printf "Edda Chen, archivist\n\nSen:  Do you have a theory?\n" > talk
-            printf "Edda: %s. Look at refund %s: no return in time, no waiver.\n",name[a],rf > talk
-            printf "Sen:  Did money leave the desk?\nEdda: It is in the list of refunds. What else would it do?\n" > talk
-            printf "Sen:  Is the first page the whole list?\nEdda: No. And keep the desk header and the reading slip with every request.\n" > talk
-        }
-        paid_at=clock(window_start+1,window_end-1,"refund")
-        fund="CIVIC"; status="PAID"; cover=(rand()<0.7 ? 1 : 2)
-        if(!special && i%11==0) { fund="STAFF"; cover=0 }
-        if(!special && i%13==0) { status="PAID_TEST"; cover=0 }
-        if(!special && i%17==0) { paid_at=clock(hour*3600+51*60,hour*3600+59*60+59,"refund"); cover=0 }
-        if(!special && i%19==0) { status="VOID"; cover=0 }
-        if(special==1) cover=0
-        if(special==2) { status="PAID_TEST"; cover=0 }
-        if(special==3) { status="VOID"; cover=0 }
-        if(special==4) cover=1
-        if(special==5) cover=2
-        # One ordinary row at each inclusive edge is enough to exercise it.
-        if(!special && cover && !edge_start) {paid_at=window_start; edge_start=1}
-        else if(!special && cover && !edge_end) {paid_at=window_end; edge_end=1}
-        at=stamp(paid_at)
-        emit(p "/refunds.tsv",rf "\t" batch "\t" dp "\t" at "\t" fund "\t" status "\t" (500+100*int(rand()*40)),sprintf("%.12f",key[i]))
-        if(cover==1) {
-            received=(rand()<0.5 ? stamp(sample(8*3600,20*3600),previous) : stamp(sample(8*3600,paid_at-30)))
-            returned(batch,dp,received,"ACCEPTED")
-        }
-        if(cover==2) emit(c "/reconciliation/waivers.tsv",batch "\t" dp "\t" day "\tACTIVE\t" id("WV",5))
-        # A return in another batch is never support for this deposit here.
-        returned(other[1],dp,stamp(sample(8*3600,window_end)),"ACCEPTED")
-        if(!cover) {
-            returned(batch,dp,stamp(sample(8*3600,window_end)),"PENDING")
-            returned(batch,dp,stamp(sample(hour*3600+51*60,hour*3600+59*60+59)),"ACCEPTED")
-            emit(c "/reconciliation/waivers.tsv",batch "\t" dp "\t" previous "\tACTIVE\t" id("WV",5))
-            emit(c "/reconciliation/waivers.tsv",batch "\t" dp "\t" day "\tLAPSED\t" id("WV",5))
-        }
-        shard=1+int(rand()*6)
-        # Previews and retries precede the payment but remain inside its audit
-        # interval. A separate release lies outside that interval, not at a
-        # fixed clock time shared by every event.
-        audit_from=clock(paid_at-50,paid_at-25,"detail")
-        audit_until=clock(paid_at+10,paid_at+45,"detail")
-        preview_at=paid_at-sample(10,20); retry_at=paid_at-sample(2,8)
-        earliest=(card_from[a]+600>paid_at-1800 ? card_from[a]+600 : paid_at-1800)
-        outside=sample(earliest,audit_from-1)
-        opened=clock(card_from[a]+1,outside-1,"session")
-        latest=(paid_at+5400<card_until[a] ? paid_at+5400 : card_until[a]-1)
-        closed=clock(paid_at+60,latest,"session")
-        attempt=clock(card_from[a]+1,paid_at-60,"session")
-        attempt_end=clock(attempt+3,attempt+45,"session")
-        session_from[i]=opened; session_until[i]=closed
-        lo=stamp(audit_from); hi=stamp(audit_until)
-        emit(p "/refund-details.tsv",batch "\t" rf "\t" base[shard] "\t" ev "\t" lo "\t" hi)
-        emit(p "/sessions.tsv",batch "\t" ss "\t" badge[a] "\t" stamp(opened) "\t" stamp(closed) "\tCONFIRMED")
-        emit(p "/sessions.tsv",batch "\t" alt "\t" badge[1+a%5] "\t" stamp(attempt) "\t" stamp(attempt_end) "\tFAILED")
-        relay(file[shard],at,ev,"RELEASE[prod]","COMMIT",ss,batch)
-        relay(file[shard],stamp(preview_at),ev,"RELEASE[preview]","COMMIT",alt,batch)
-        relay(file[shard],stamp(retry_at),ev,"RELEASE[prod]","RETRY",alt,batch)
-        relay(file[shard],stamp(paid_at+sample(1,5)),ev,"RELEASE[prod]","COMMIT",alt,other[2])
-        relay(file[shard],stamp(outside),ev,"RELEASE[prod]","COMMIT",ss,batch)
-    }
-    # Background uses separate batches, while deposit numbers really repeat.
-    for(i=1;i<=6500;i++) {
-        received=(rand()<0.2 ? stamp(sample(8*3600,20*3600),previous) : stamp(sample(8*3600,window_end)))
-        returned(other[sample(1,6)],deposit[sample(1,n)],received,"ACCEPTED")
-    }
-    for(i=1;i<=900;i++) emit(c "/reconciliation/waivers.tsv",other[1+int(rand()*6)] "\t" deposit[1+int(rand()*n)] "\t" day "\tACTIVE\t" id("WV",5))
-    for(i=1;i<=1200;i++) {
-        ev=id("EV",6); shard=sample(1,6); owner=sample(1,n); ss=session[owner]
-        # Background activity must also fit its confirmed session. Leave room
-        # for a preview and retry before the commit, and a separate earlier use.
-        paid_at=sample(session_from[owner]+60,session_until[owner]-6); at=stamp(paid_at)
-        relay(file[shard],at,ev,"RELEASE[prod]","COMMIT",ss,batch)
-        relay(file[shard],stamp(paid_at-sample(10,20)),ev,"RELEASE[preview]","COMMIT",ss,batch)
-        relay(file[shard],stamp(paid_at-sample(2,8)),ev,"RELEASE[prod]","RETRY",ss,batch)
-        relay(file[shard],stamp(paid_at+sample(1,5)),ev,"RELEASE[prod]","COMMIT",ss,other[2])
-        relay(file[shard],stamp(sample(session_from[owner],paid_at-51)),ev,"RELEASE[prod]","COMMIT",ss,batch)
-    }
-}' < /dev/null
-
-# Logs and returns use clean timestamp keys; other tables keep their export
-# order from random keys. Strip all keys before sealing the evidence.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-while IFS= read -r -d '' f; do
-    sort -t $'\t' -k1,1 "$f" | cut -f2- > "$work/ordered"
-    cat "$work/ordered" > "$f"
-done < <(find "$c/reconciliation" "$c/relay" "$p" -type f -print0)
-cat > "$c/formats.txt" <<'F'
-Tables are tab-separated, without headers. All times are UTC.
+rm -rf "$c" "$p" "$state"
+mkdir -p "$c"/{shed,letters,server,laptops,doors,statements,hints} "$p" "$www" "$state"
+chmod 700 "$state"
+mkdir "$work"/{timed,mixed}
 
-reconciliation/returns.tsv   batch, deposit, received_at, state, return_receipt
-  ACCEPTED counts, if received by the end of the window. Older is fine.
-reconciliation/waivers.tsv   batch, deposit, valid_day, state, waiver
-  ACTIVE counts, for the evidence date only.
-  Deposit numbers restart in each batch: match batch and deposit together.
+# timed/ is sorted by time, mixed/ is shuffled: file order never marks the case.
+awk -v seed="$((seed % 1000000000))" -v w="$work" -v c="$c" '
+function r(lo,hi) { return lo+int(rand()*(hi-lo+1)) }
+function shuffle(a,n, i,j,t) { for(i=n;i>1;i--) {j=r(1,i); t=a[i];a[i]=a[j];a[j]=t} }
+function hm(s) { return sprintf("%02d:%02d",int(s/3600),int(s/60)%60) }
+function timed(file,s,line) { printf "%06d%.9f\t%s\n",s,rand(),line > (w "/timed/" file) }
+function mixed(file,line) { printf "%.12f\t%s\n",rand(),line > (w "/mixed/" file) }
+# The address a laptop has at a time: leases move at fixed, shared moments.
+function addr(l,s, k) { for(k=slots;k>1 && s<slot[k];k--) ; return "10.0.4." lease[k,l] }
+function hit(s,a,verb,path,code) {
+  timed("server.access",s,sprintf("%s - - [%s:%s:%02d +0000] \"%s %s HTTP/1.1\" %d %d",a,logday,hm(s),s%60,verb,path,code,r(140,2900)))
+}
+function hours(i,s,l) { hit(s,addr(l,s),"GET","/timesheets/" number[i],200) }
+function door(room,s,way,i) { timed("doors." room,s,sprintf("%s  %-3s  %s",hm(s),way,name[i])) }
+function statement(i,text, f) { f=tolower(name[i]); gsub(/ /,"-",f); f=c "/statements/" f ".txt"; printf "%s\n\n%s\n",name[i],text > f; close(f) }
+function slip(i) { return colour[slip_c[i]] " slip " slip_n[i] }
+function back(s,what) { timed("shed.returns",s,hm(s) "  " what ", " state_[r(1,6)]) }
+function letter(what,decision, f) {
+  f=c "/letters/" letter_no[++letters] ".txt"
+  printf "About: %s\n\nDear windbreak desk,\n\n%s\n\nDecision: %s\n",what,story[r(1,6)],decision > f; close(f)
+}
+BEGIN {
+  srand(seed)
+  first=r(5,26); day=sprintf("2026-09-%02d",first); logday=sprintf("%02d/Sep/2026",first)
+  people=80
+  split("Amina Bao Salma Luis Mina Kenji Priya Noura Rafael Linh Omar Greta Tariq Ines Pavel Yara Femi Oona Dev Hana",fn," ")
+  split("Diallo Tran Haddad Costa Okafor Mori Menon Elmi Silva Pham Novak Berg Khan Duarte Orlov Salem Bello Kelly Rao Sato",ln," ")
+  for(i=1;i<=400;i++) pick[i]=i; shuffle(pick,400)
+  for(i=1;i<=900;i++) no[i]=i+99; shuffle(no,900)
+  for(i=1;i<=people;i++) {
+    name[i]=fn[1+int((pick[i]-1)/20)] " " ln[1+(pick[i]-1)%20]; number[i]=no[i]
+    printf "%d\t%s\t%d\n",number[i],name[i],r(18,44) > (w "/staff")
+  }
+  for(i=1;i<=100;i++) letter_no[i]=no[100+i]
+  split("east-office west-office loft boathouse",room," "); shuffle(room,4)
+  split("heron plover gull tern puffin curlew osprey dunlin avocet knot egret teal",laptop," "); shuffle(laptop,12)
+  split("green blue red white",colour," "); shuffle(colour,4)
 
-Archive refunds              refund, batch, deposit, posted_at, fund, state, amount
-  Real money is fund CIVIC with state PAID, inside the window.
-  PAID_TEST is training. VOID paid nobody.
-Archive card history         claim, badge, employee, name, issued_at, revoked_at
-  A claim runs from issued_at until just before revoked_at. A dash: no end.
-The archive's other answers explain themselves and name the next request.
+  # Laptop 1 paid the refund. Laptops 1-3 live in room 1, 4-6 in room 2 and so on;
+  # so do people 1-20, 21-40 and so on. Person 4 owns laptop 1.
+  slots=5; slot[1]=8*3600
+  t=r(55000,58500)                         # the payment: 15:16 to 16:15
+  slot[2]=r(36000,37500); slot[3]=r(43000,44500); slot[4]=t-r(3300,4500); slot[5]=t+r(3300,4500)
+  for(k=1;k<=slots;k++) {
+    for(i=1;i<=12;i++) pool[i]=i+10
+    do shuffle(pool,12); while(k>1 && pool[1]==lease[k-1,1])
+    for(l=1;l<=12;l++) { lease[k,l]=pool[l]; timed("server.leases",slot[k],hm(slot[k]) "  10.0.4." pool[l] "  given to " laptop[l]) }
+  }
+  for(l=1;l<=12;l++) {
+    owner=(l==1 ? 4 : 20*int((l-1)/3)+5+(l-1)%3)
+    f=c "/laptops/" laptop[l] ".txt"
+    printf "Name:        %s\nBelongs to:  %s\nLives in:    %s\nCondition:   %s\n",laptop[l],name[owner],room[1+int((l-1)/3)],(rand()<0.5 ? "sand in the keyboard" : "one key missing, not an important one") > f; close(f)
+  }
 
-relay/*.log                  time | event | operation | outcome | session | batch
-  Damage: letter case, spaces around fields, CRLF. IDs are upper case.
-  Only operation RELEASE[prod] with outcome COMMIT is a real payment, inside
-  the audit times the archive gives for that refund.
-F
+  # ---- refunds: number 1 is the bad one ----
+  n=200
+  split("sandy;smells of chips;one pole short;folded by an optimist;dry;wet",state_,";")
+  split("The wind broke the windbreak. I feel this proves something.;It was last seen going towards Norway.;A dog has it now. It is a large dog.;My brother says he returned it. My brother says many things.;We used it as a sledge. There was no snow.;The sea took it. The sea was very polite.",story,";")
+  for(i=1;i<=899;i++) sn[i]=i+99; shuffle(sn,899); for(i=1;i<=9000;i++) rn[i]=i+999; shuffle(rn,9000)
+  for(i=1;i<=n;i++) { slip_c[i]=r(1,4); slip_n[i]=sn[i]; rf[i]="RF-" rn[i] }
+  # A longer neighbour, so a careless match on the number finds two.
+  rf[1]="RF-" r(100,999); rf[2]=rf[1] r(0,9)
+  for(i=3;i<=n;i++) if(rf[i]==rf[2]) rf[i]="RF-99999"
+  for(i=1;i<=n;i++) {
+    s=(i==1 ? t : r(8*3600+900,17*3600)); if(i==2) s=t-r(1200,2400)
+    status="paid"; if(i>=171 && i<=182) status="void"; if(i>=183 && i<=194) status="practice"
+    l=(i==1 ? 1 : r(2,12))
+    printf "%06d\t%s\t%s\t%s\t%d.00\t%s\n",s,rf[i],hm(s),slip(i),4*r(3,12),status > (w "/refunds")
+    a=addr(l,s)
+    hit(s-r(8,50),a,"GET","/payments/" rf[i],200)
+    hit(s,a,"POST","/payments/" rf[i] "/" (status=="paid" ? "pay" : status),200)
+    # Colleagues look at each other\047s refunds, and some try to pay one twice.
+    if(i==1 || rand()<0.4) {k=s-r(200,2400); hit(k,addr(r(2,12),k),"GET","/payments/" rf[i],200)}
+    if(i==1 || rand()<0.2) {k=s+r(200,2400); hit(k,addr(r(2,12),k),"GET","/payments/" rf[i],200)}
+    if(i==1 || rand()<0.15) {k=s-r(100,1500); hit(k,addr(r(2,12),k),"POST","/payments/" rf[i] "/pay",403)}
+    if(status!="paid" && rand()<0.5) continue
+    if(i==1) letter(slip(i),"no refund. The desk is sorry, but not that sorry.")
+    else if(status=="paid" && i%7==0) letter(slip(i),"refund. The desk accepts this.")
+    else if(status=="paid") back(r(8*3600,s),slip(i))
+    else if(rand()<0.5) letter(slip(i),"no refund. The desk is sorry, but not that sorry.")
+    # The same number in another colour is another windbreak.
+    if(i==1 || rand()<0.5) back(r(8*3600,17*3600),colour[1+slip_c[i]%4] " slip " slip_n[i])
+  }
+
+  # ---- hours looked up: 1 paid it; 2 left just before, 3 came just after ----
+  hours(2,t-r(1000,1200),1); hours(1,t+r(90,200),1); hours(3,t+r(800,1000),1)
+  hours(4,slot[4]+r(100,600),1)
+  # Everybody does it, on whatever laptop is in their room.
+  for(i=1;i<=people;i++) for(k=0;k<3;k++) {
+    s=r(8*3600+600,17*3600); l=3*int((i-1)/20)+r(1,3)
+    if(l==1 && s>t-4600 && s<t+4600) l=2   # keep that stretch to the three
+    hours(i,s,l)
+  }
+  for(k=0;k<900;k++) {s=r(8*3600,17*3600); hit(s,addr(r(1,12),s),"GET",(rand()<0.5 ? "/" : "/payments?page=" r(1,5)),200)}
+
+  # ---- doors ----
+  for(i=1;i<=people;i++) {
+    g=room[1+int((i-1)/20)]
+    if(i==1)      { door(g,t-r(2000,2500),"in",i);  door(g,t+r(1500,2000),"out",i) }
+    else if(i==2) { door(g,t-r(1900,2400),"in",i);  door(g,t-r(300,600),"out",i) }
+    else if(i==3) { door(g,t+r(300,600),"in",i);    door(g,t+r(1500,2400),"out",i) }
+    else if(i==4) { door(g,8*3600+r(0,900),"in",i); door(g,t-r(1500,1900),"out",i) }
+    if(i<=4) { if(i!=4) {s=8*3600+r(0,1800); door(g,s,"in",i); door(g,s+r(3600,12000),"out",i)}; continue }
+    s=8*3600+r(0,5400)
+    while(s<17*3600) { door(g,s,"in",i); s+=r(1200,9000); door(g,s,"out",i); s+=r(900,7200) }
+  }
+
+  # ---- statements ----
+  split("Out getting chips. There was a queue. There were chips.;In the boathouse, naming a boat. It is called Boat.;Counting poles. Poles look alike.;On the quay, holding a rope for somebody. They have not come back.;At my desk, being trusted with money.;I had left the room by then. I am nearly sure.",where,";")
+  split("I check my hours a lot. They never improve.;I like windbreaks. I like wind less.;Refunds are not my department. Nothing is.;Somebody keeps taking the good stapler.",remark,";")
+  for(i=1;i<=people;i++) if(i!=4) statement(i,where[i<=3 ? 6 : r(1,6)] "\n" remark[r(1,4)])
+  statement(4,"I went home early. It was going to rain, and then it did.\n\nMy laptop stayed on the desk. It always does. The password is on a sticker, on\nthe laptop, so that I do not forget it. Everybody in the room uses it to look\nup their hours. I have never seen the harm in that.")
+  printf "%s\n",day > (w "/day")
+}'
+for f in "$work"/timed/*; do n=${f##*/}; sort -t $'\t' -k1,1 "$f" | cut -f2- > "$work/out"
+  case $n in server.access) dest=server/access.log ;; server.leases) dest=server/leases.txt ;; *) dest=${n%%.*}/${n#*.}.txt ;; esac
+  cp "$work/out" "$c/$dest"
+done
+sort "$work/refunds" | cut -f2- > "$p/refunds.tsv"
+sort "$work/staff" > "$p/staff.tsv"
+day=$(cat "$work/day")
+od -An -N8 -tx1 /dev/urandom | tr -d ' \n' > "$p/badge"
+
+cat > "$c/note.txt" <<NOTE
+Inspector Sen, $day
+
+A windbreak costs a deposit. Bring it back to the shed, or write the desk a
+very good letter, and the deposit comes home. Today the desk paid one back
+for neither. The desk says this is impossible, and has shown me the form that
+makes it impossible.
+
+I have collected the papers and asked everybody where they were when the money
+left. The payments themselves I could not carry. They live on the desk's own
+website, http://127.0.0.1:8787/, and I would begin by reading its front door.
+NOTE
 n=0
 while IFS= read -r hint; do
-    n=$((n + 1)); base64 <<< "$hint" > "$c/hints/0$n.b64"
+  n=$((n + 1)); base64 <<< "$hint" > "$c/hints/0$n.b64"
 done <<'HINTS'
-curl -i shows the response headers as well as the body. One header is a label the archive wants back: send it with -H on every later request.
-The reading slip is a cookie: save it with -c, send it with -b, and use -L to follow the redirect. Each page's Link header holds the address of the next page. Collect them all in one file.
-Keep only real payments inside the window. Then make a list of batch+deposit pairs that a return or waiver covers, and find the payment that is not in it (join -v 1, comm or awk). This also tests the archivist's theory.
-Ask the archive about that refund. It names one relay file, an event and two times. Clean the file with tr and sed, then keep the committed production release for your batch between those times.
-Ask the archive about the session. Was the card confirmed, and was the session open at the time of the payment?
-Ask for the card's history. Who held it when the payment was made, not before or after?
+curl -d sends a form, -c saves the badge you are given in a file and -b shows it again. curl -i prints the small print (the headers) above a page. A loop can turn the pages: keep them all in one file.
+Only a paid refund costs money. Every place writes a slip the same way, colour and number, so grep -oE pulls them out and comm compares the lists. Read how a letter ends before you count it as an excuse.
+Every refund has a page of its own on the website. If nobody stood at the counter, the website did the work, and its server keeps a log. Looking is GET, paying is POST, and the number after the request says whether it worked. Match the whole refund number.
+The log knows an address, not a machine. Addresses are handed out again during the day: which laptop had this one last, before the payment?
+The laptop's card says whose it is and where it lives. Read what the owner says, then let the doors confirm it. A laptop is not a pair of hands.
+People told you what that laptop is used for. The log shows it: same address, a little before and after the payment. A staff number has a page on the website too. Remember when the address changed hands.
+Three people used it around then, and all three say they had left. The room's door was counting: go through it up to that minute and see who went in and had not come out.
 HINTS
 
-cat > "$www/index.html" <<'F'
-<!doctype html><html lang="en"><meta charset="utf-8"><title>Quay archive</title>
-<h1>Quay archive</h1><p>Edda Chen, records officer.</p>
-<p>Start with the full entry URL on your closing note. It includes your receipt.</p>
-F
 cat > "$www/desk.cgi" <<'CGI'
 #!/usr/bin/env bash
+# The payments desk website: every address on the site ends up here.
 set -euo pipefail
 export LC_ALL=C
 p=/var/lib/quay-archive/evidence
-readers=/run/quay-archive/readers
-base=http://127.0.0.1:8787/desk.cgi
-error() {
-    printf 'Status: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s\n' "$1" "$2"
+answer() { # status, extra headers, then the page on stdin
+    printf 'Status: %s\r\nContent-Type: text/plain; charset=utf-8\r\n%b\r\n' "$1" "$2"
+    cat
     exit 0
 }
-headers() { printf 'Content-Type: text/plain; charset=utf-8\r\n'; }
-# Decode only printable ASCII, one character at a time, without shell evaluation.
-decode() {
-    local rest=${1//+/ } char hex
-    decoded=
-    while [[ -n $rest ]]; do
-        char=${rest:0:1}
-        if [[ $char == % ]]; then
-            hex=${rest:1:2}
-            [[ ${#hex} == 2 && $hex != *[!0-9a-fA-F]* ]] || error '400 Bad Request' 'Wrong percent encoding in a field.'
-            [[ $hex != 00 ]] || error '400 Bad Request' 'Wrong field: NUL is not allowed.'
-            printf -v char '%b' "\\x$hex"
-            rest=${rest:3}
-        else
-            rest=${rest:1}
-        fi
-        [[ $char == [[:print:]] ]] || error '400 Bad Request' 'Wrong field: only printable ASCII is allowed.'
-        decoded+=$char
-    done
-}
-declare -A form=()
-parse() {
-    local text=$1 pair key value
-    local -a pairs=()
-    [[ -n $text ]] || return 0
-    IFS='&' read -r -a pairs <<< "$text"
-    for pair in "${pairs[@]}"; do
-        [[ $pair == *=* ]] || error '400 Bad Request' 'Wrong field: use name=value form fields.'
-        decode "${pair%%=*}"; key=$decoded
-        case $key in op|receipt|batch|purpose|cursor|id|badge) ;; *) error '400 Bad Request' "Unknown field: $key." ;; esac
-        [[ ! -v form[$key] ]] || error '400 Bad Request' "Duplicate field: $key."
-        decode "${pair#*=}"; value=$decoded
-        form[$key]=$value
-    done
-}
-require() {
-    [[ -n ${form[$1]:-} ]] || error '400 Bad Request' "Missing field: $1."
-    [[ ${form[$1]} =~ $2 ]] || error '400 Bad Request' "Wrong field: $1."
-}
-query=${QUERY_STRING:-}
-[[ ${#query} -le 2048 ]] || error '400 Bad Request' 'Wrong query: maximum length is 2048 bytes.'
-parse "$query"
-method=${REQUEST_METHOD:-GET}
-# "curl -I" sends HEAD: answer it like GET; the web server drops the body.
-[[ $method != HEAD ]] || method=GET
-if [[ $method == POST ]]; then
-    [[ ${CONTENT_TYPE:-} == application/x-www-form-urlencoded || ${CONTENT_TYPE:-} == 'application/x-www-form-urlencoded;'* ]] || error '400 Bad Request' 'Wrong or missing Content-Type header: use application/x-www-form-urlencoded.'
-    length=${CONTENT_LENGTH:-}
-    [[ $length =~ ^[0-9]+$ && ${#length} -le 4 ]] || error '400 Bad Request' 'Wrong or missing Content-Length header.'
-    length=$((10#$length))
-    ((length>0 && length<=4096)) || error '400 Bad Request' 'Wrong Content-Length header: use 1 to 4096 bytes.'
-    body=
-    IFS= read -r -N "$length" body || error '400 Bad Request' 'Wrong body length: fewer bytes than Content-Length.'
-    parse "$body"
-elif [[ $method != GET ]]; then
-    error '405 Method Not Allowed' 'Wrong method: use GET, or POST for op=slip.'
-fi
-require op '^(bulletin|slip|reading|rows|refund|session|allocations)$'
-op=${form[op]}
-for key in "${!form[@]}"; do
-    case "$op:$key" in
-        *:op|bulletin:receipt|slip:batch|slip:purpose|reading:batch|rows:batch|rows:cursor|refund:batch|refund:id|session:batch|session:id|allocations:batch|allocations:badge) ;;
-        *) error '400 Bad Request' "Wrong field for op=$op: $key." ;;
-    esac
-done
-if [[ $op == slip ]]; then
-    [[ $method == POST ]] || error '405 Method Not Allowed' 'Wrong method for op=slip: POST fields batch and purpose=return-review.'
-else
-    [[ $method == GET ]] || error '405 Method Not Allowed' "Wrong method for op=$op: use GET."
-fi
-if [[ $op == bulletin ]]; then
-    require receipt '^RC-[0-9]+$'
-    row=$(awk -F '\t' -v r="${form[receipt]}" '$1==r' "$p/bulletins.tsv")
-    [[ -n $row ]] || error '404 Not Found' 'Wrong receipt field: no closing receipt matches.'
-else
-    require batch '^BA-[0-9]+$'
-    row=$(awk -F '\t' -v b="${form[batch]}" '$2==b' "$p/bulletins.tsv")
-    [[ -n $row ]] || error '404 Not Found' 'Wrong batch field: no archive batch matches.'
-fi
-IFS=$'\t' read -r receipt batch day start end desk token <<< "$row"
-if [[ $op == bulletin ]]; then
-    headers
-    printf 'X-Archive-Desk: %s\r\n\r\n' "$desk"
-    printf 'Edda Chen, records officer. Reading slips do not move money.\nreceipt=%s\nbatch=%s\nday=%s\nstart=%s\nend=%s\n' "$receipt" "$batch" "$day" "$start" "$end"
-    printf 'Next: POST %s?op=slip\nForm fields: batch=%s and purpose=return-review\n' "$base" "$batch"
-    printf 'Use Content-Type: application/x-www-form-urlencoded.\nKeep the X-Archive-Desk response header and send it as a request header.\nThe slip returns a reading cookie and a 303 Location. Keep the cookie and follow that link with GET.\n'
-    exit 0
-fi
-[[ -n ${HTTP_X_ARCHIVE_DESK:-} ]] || error '403 Forbidden' 'Missing X-Archive-Desk header: read it from the bulletin response headers.'
-[[ $HTTP_X_ARCHIVE_DESK == "$desk" ]] || error '403 Forbidden' 'Wrong X-Archive-Desk header: use the bulletin response value.'
-if [[ $op == slip ]]; then
-    require purpose '^return-review$'
-    printf '%s\n' "$batch" > "$readers/$token"
-    printf 'Status: 303 See Other\r\n'
-    headers
-    printf 'Set-Cookie: reading=%s; Path=/; HttpOnly; SameSite=Lax\r\nLocation: %s?op=reading&batch=%s\r\n\r\nReading slip issued. Follow Location with GET; retain the desk header and reading cookie.\n' "$token" "$base" "$batch"
-    exit 0
-fi
-cookie=
-IFS=';' read -r -a cookies <<< "${HTTP_COOKIE:-}"
-for part in "${cookies[@]}"; do
-    part=${part#"${part%%[![:space:]]*}"}
-    if [[ $part == reading=* ]]; then cookie=${part#reading=}; fi
-done
-[[ -n $cookie ]] || error '403 Forbidden' 'Missing reading cookie: POST op=slip first and retain Set-Cookie.'
-[[ $cookie == "$token" && -f $readers/$token ]] || error '403 Forbidden' 'Wrong reading cookie for this batch, or no reading slip has been issued.'
-[[ $(cat "$readers/$token") == "$batch" ]] || error '403 Forbidden' 'Wrong reading cookie: the slip belongs to another batch.'
-case $op in
-    reading)
-        headers; printf '\r\n'
-        printf 'Edda Chen: your slip is for %s. Send the same desk header and reading cookie on every request.\n' "$batch"
-        printf 'rows_url=%s?op=rows&batch=%s\n' "$base" "$batch"
-        printf 'Rows are TSV, no headings: refund_id batch deposit posted_at fund state amount_minor.\nOnly CIVIC and exact PAID in the inclusive bulletin window count. PAID_TEST is training.\nFollow each Link header with rel="next" until it is absent. Cursors are stable.\n'
-        printf 'Details: GET %s?op=refund&batch=%s&id=REFUND_ID\n' "$base" "$batch"
-        printf 'Sessions: GET %s?op=session&batch=%s&id=SESSION_ID\n' "$base" "$batch"
-        printf 'Card history: GET %s?op=allocations&batch=%s&badge=BADGE_ID\n' "$base" "$batch"
-        ;;
-    rows)
-        cursor=${form[cursor]:-}
-        if [[ -n $cursor ]]; then require cursor '^CU-[0-9]+$'; fi
-        page=$(awk -F '\t' -v b="$batch" -v c="$cursor" '$1==b && (c=="" ? $3==1 : $2==c)' "$p/pagination.tsv")
-        [[ -n $page ]] || error '400 Bad Request' 'Wrong cursor field: use the previous page Link header, or omit cursor for the first page.'
-        IFS=$'\t' read -r _ _ lo hi next <<< "$page"
-        headers
-        if [[ $next != - ]]; then printf 'Link: <%s?op=rows&batch=%s&cursor=%s>; rel="next"\r\n' "$base" "$batch" "$next"; fi
-        printf '\r\n'
-        awk -F '\t' -v b="$batch" -v lo="$lo" -v hi="$hi" '$2==b {n++; if(n>=lo && n<=hi) print}' "$p/refunds.tsv"
-        ;;
-    refund)
-        require id '^RF-[0-9]+$'
-        detail=$(awk -F '\t' -v b="$batch" -v id="${form[id]}" '$1==b && $2==id' "$p/refund-details.tsv")
-        [[ -n $detail ]] || error '404 Not Found' 'Wrong id field: no refund in this batch matches.'
-        IFS=$'\t' read -r _ _ relay event lo hi <<< "$detail"
-        headers; printf '\r\nrelay=%s\nevent=%s\naudit_from=%s\naudit_through=%s\n' "$relay" "$event" "$lo" "$hi"
-        printf 'Find this file in the local relay/ folder. Use formats.txt to clean the collector damage.\nThen GET %s?op=session&batch=%s&id=SESSION_ID with the desk header and cookie.\n' "$base" "$batch"
-        ;;
-    session)
-        require id '^SS-[0-9]+$'
-        detail=$(awk -F '\t' -v b="$batch" -v id="${form[id]}" '$1==b && $2==id' "$p/sessions.tsv")
-        [[ -n $detail ]] || error '404 Not Found' 'Wrong id field: no session in this batch matches.'
-        IFS=$'\t' read -r _ session badge opened closed confirmation <<< "$detail"
-        headers; printf '\r\nbatch=%s\nsession=%s\nbadge=%s\nopened_at=%s\nclosed_at=%s\nconfirmation=%s\n' "$batch" "$session" "$badge" "$opened" "$closed" "$confirmation"
-        printf 'CONFIRMED uses a personal card code; FAILED is only an attempt.\nCheck opened_at <= payment < closed_at, or a dash for no close.\nNext: GET %s?op=allocations&batch=%s&badge=%s\n' "$base" "$batch" "$badge"
-        ;;
-    allocations)
-        require badge '^B-[0-9]+$'
-        detail=$(awk -F '\t' -v b="$batch" -v badge="${form[badge]}" 'BEGIN {OFS="\t"} $1==b && $3==badge {print $2,$3,$4,$5,$6,$7}' "$p/assignments.tsv")
-        [[ -n $detail ]] || error '404 Not Found' 'Wrong badge field: no card history in this batch matches.'
-        headers; printf '\r\n%s\n' "$detail"
-        ;;
-esac
-CGI
-chmod 750 "$www/desk.cgi"
+path=${REQUEST_URI%%\?*}
+query=; [[ $REQUEST_URI == *\?* ]] && query=${REQUEST_URI#*\?}
+badge=$(cat "$p/badge")
 
-# Learners may keep scratch work beside the evidence. Only sealed file content
-# matters; parent directories are writable and their ownership is not graded.
+if [[ $path == / ]]; then
+    answer '200 OK' '' <<'PAGE'
+QUAY WORKS PAYMENTS DESK
+
+Visitors sign the visitors' book before anything else. It is at /visitors,
+and it wants your name. (It is a form. We are a desk. We like forms.)
+You will be given a badge. Show it every time, we forget faces.
+
+Today's refunds are at /payments. The list is long. Each page says where the
+next one is, but only in the small print at the top, which nobody reads.
+PAGE
+fi
+if [[ $path == /visitors ]]; then
+    [[ $REQUEST_METHOD == POST ]] || answer '405 Method Not Allowed' 'Allow: POST\r\n' <<< 'The book is for writing in, not for reading.'
+    body=$(head -c 500)
+    [[ $body =~ (^|&)name=[^\&]+ ]] || answer '400 Bad Request' '' <<< 'You signed, but the line for your name is empty.'
+    answer '201 Created' "Set-Cookie: badge=$badge; Path=/\r\n" <<< 'Thank you. Here is your badge. Please do not eat it, it is not that kind of cookie.'
+fi
+if ! [[ "; ${HTTP_COOKIE:-};" == *"; badge=$badge;"* ]]; then
+    answer '401 Unauthorized' '' <<< 'No badge. The visitors'"'"' book is by the front door.'
+fi
+[[ $REQUEST_METHOD == GET || $REQUEST_METHOD == HEAD ]] || answer '403 Forbidden' '' <<< 'Visitors may look. Visitors may not touch.'
+if [[ $path == /payments ]]; then
+    page=1
+    if [[ $query =~ (^|&)page=([0-9]{1,3})(&|$) ]]; then page=$((10#${BASH_REMATCH[2]})); fi
+    pages=$((($(wc -l < "$p/refunds.tsv") + 39) / 40))
+    ((page >= 1 && page <= pages)) || answer '404 Not Found' '' <<< 'There is no such page.'
+    link=; ((page == pages)) || link="Link: </payments?page=$((page + 1))>; rel=\"next\"\r\n"
+    answer '200 OK' "$link" < <(sed -n "$((page * 40 - 39)),$((page * 40))p" "$p/refunds.tsv" |
+        awk -F '\t' '{printf "%-9s %s  %-15s  %6s  %s\n",$1,$2,$3,$4,$5}')
+fi
+if [[ $path =~ ^/payments/(RF-[0-9]+)$ ]]; then
+    row=$(awk -F '\t' -v id="${BASH_REMATCH[1]}" '$1==id' "$p/refunds.tsv")
+    [[ -n $row ]] || answer '404 Not Found' '' <<< 'No refund has that number.'
+    IFS=$'\t' read -r id at slip amount status <<< "$row"
+    answer '200 OK' '' <<PAGE
+Refund:   $id
+Deposit:  $slip
+Amount:   $amount
+State:    $status
+Time:     $at
+Counter:  nobody. This was done through the website.
+PAGE
+fi
+if [[ $path =~ ^/timesheets/([0-9]+)$ ]]; then
+    row=$(awk -F '\t' -v id="${BASH_REMATCH[1]}" '$1==id' "$p/staff.tsv")
+    [[ -n $row ]] || answer '404 Not Found' '' <<< 'Nobody has that staff number.'
+    IFS=$'\t' read -r id name hours <<< "$row"
+    answer '200 OK' '' <<PAGE
+Staff number:  $id
+Name:          $name
+Hours so far:  $hours
+PAGE
+fi
+answer '404 Not Found' '' <<< 'There is nothing here but wind.'
+CGI
+
 chown -R learner:learner "$c"
-find "$c" -type d -exec chmod 755 {} +
 find "$c" -type f -exec chown root:root {} + -exec chmod 644 {} +
-chown root:caseweb /var/lib/quay-archive "$p" /srv/quay-archive "$www"
-chmod 750 /var/lib/quay-archive "$p" /srv/quay-archive "$www"
-chown root:caseweb "$p"/*.tsv "$www"/*
-chmod 644 "$p"/*.tsv "$www/index.html"
-chown -R caseweb:caseweb /run/quay-archive
-chmod 700 /run/quay-archive /run/quay-archive/readers
+chown -R root:caseweb /var/lib/quay-archive /srv/quay-archive
+chmod 750 /var/lib/quay-archive "$p" /srv/quay-archive "$www" "$www/desk.cgi"
+chmod 640 "$p"/*
 find "$c" "$p" -type f -print0 | sort -z | xargs -0 sha256sum > "$state/manifest"
-chmod 600 "$state/manifest"
 
 cat > /etc/quay-archive.conf <<'CONF'
-server.modules = ( "mod_cgi" )
+server.modules = ( "mod_rewrite", "mod_cgi" )
 server.bind = "127.0.0.1"
 server.port = 8787
 server.document-root = "/srv/quay-archive/www"
-index-file.names = ( "index.html" )
-mimetype.assign = ( ".html" => "text/html; charset=utf-8" )
-# The CGI is executable, so no interpreter is needed. Its source is never sent.
+# One script answers every address; it reads the original one from REQUEST_URI.
+url.rewrite-once = ( "^/" => "/desk.cgi" )
 cgi.assign = ( ".cgi" => "" )
 CONF
-
 cat > /etc/systemd/system/quay-archive.service <<'UNIT'
 [Unit]
-Description=Nacre Quay archive reading desk
+Description=Quay Works payments desk website
 After=network.target
 [Service]
-Type=simple
 User=caseweb
 Group=caseweb
-RuntimeDirectory=quay-archive
-RuntimeDirectoryMode=0700
-RuntimeDirectoryPreserve=restart
-ExecStartPre=/usr/bin/mkdir -p /run/quay-archive/readers
 ExecStart=/usr/sbin/lighttpd -D -f /etc/quay-archive.conf
 Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 UNIT
-systemctl disable --now lighttpd.service >/dev/null 2>&1 || true
 systemctl daemon-reload
 systemctl enable --now quay-archive.service >/dev/null 2>&1
-# Wait only for the listener, not for a second puzzle validation pass.
-url=$(sed -n 's/^Entry: //p' "$c/cash-close.txt")
-for i in {1..20}; do
-    if curl -fsS "$url" >/dev/null; then exit 0; fi
+for _ in {1..50}; do
+    if curl -fsS http://127.0.0.1:8787/ >/dev/null 2>&1; then exit 0; fi
     sleep 0.1
 done
-echo 'The archive reading desk did not start.'
+echo 'The payments website did not start.'
 exit 1

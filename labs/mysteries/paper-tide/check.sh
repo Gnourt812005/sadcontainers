@@ -1,122 +1,77 @@
 #!/usr/bin/env bash
-# SPOILER: verifies the sealed records, then reconstructs the whole chain.
+# SPOILER: verify the records and reconstruct the supported verdict.
 set -euo pipefail
 export LC_ALL=C
 case_dir=/home/learner/cases/paper-tide
 manifest=/var/lib/sadcontainers/paper-tide/manifest
 verdict=/home/learner/verdict.txt
-
-if [[ ! -f $manifest ]] || ! (cd "$case_dir" && sha256sum -c --quiet "$manifest") >/dev/null 2>&1; then
-    echo 'Case records altered or missing; reset the lab.'
-    exit 1
+if [[ ! -f $manifest ]] || ! (cd "$case_dir" && sha256sum -c "$manifest" >/dev/null 2>&1); then
+  echo 'Case records altered or missing; reset the lab.'; exit 1
 fi
-if [[ ! -f $verdict || -L $verdict ]]; then
-    echo 'Verdict file missing.'
-    exit 1
+if [[ ! -f $verdict ]]; then echo 'Verdict file missing.'; exit 1; fi
+if [[ -L $verdict ]] || [[ $(wc -c < "$verdict") -gt 1024 ]]; then
+  echo 'Wrong format; expected keys: culprit, changed_at.'; exit 1
 fi
-if [[ $(wc -c < "$verdict") -gt 1024 ]] || ! awk '
-    {
-        gsub(/\r/, ""); sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "")
-        if ($0=="") next
-        p=index($0, ":"); if (!p) exit 1
-        k=substr($0,1,p-1); v=substr($0,p+1)
-        sub(/[ \t]+$/, "", k); gsub(/^[ \t]+|[ \t]+$/, "", v)
-        if ((k!="culprit" && k!="apply_trace" && k!="badge") || v=="" || seen[k]++) exit 1
-        n++
-    }
-    END { if (n!=3) exit 1 }
-' "$verdict"; then
-    echo 'Wrong format: expected keys culprit, apply_trace, badge, each once.'
-    exit 1
-fi
-paths=$(awk '{sub(/^[^ ]+  \.\//, ""); print}' "$manifest")
-# Added notebooks and copied exports are not evidence. Restrict both discovery
-# and direct reads to paths sealed when the case was created.
-for path in incident.txt jobs.tsv spool.txt sessions.tsv issued.tsv revoked.tsv people.tsv orders.tsv; do
-    if ! printf '%s\n' "$paths" | awk -v p="$path" '$0==p {found=1} END {exit !found}'; then
-        echo 'Case records altered or missing; reset the lab.'
-        exit 1
-    fi
-done
-
-reconstruct() {
-    # The opening note identifies a job, not an operator or a kiosk.
-    job=$(sed -n 's/^First bad print: //p' "$case_dir/incident.txt")
-    row=$(awk -F '\t' -v j="$job" '$1==j {print}' "$case_dir/jobs.tsv")
-    [[ -n $row && $(printf '%s\n' "$row" | wc -l) == 1 ]] || return 1
-    IFS=$'\t' read -r _ kiosk hi lo revision condition <<< "$row"
-    [[ $condition == COUNTER_ZERO ]] || return 1
-
-    audit=$(printf '%s\n' "$paths" | awk -F / -v name="audit-$kiosk.tsv" '
-        $1=="exports" && $NF==name {print}
-    ')
-    [[ -n $audit && $(printf '%s\n' "$audit" | wc -l) == 1 ]] || return 1
-    row=$(awk -F '\t' -v k="$kiosk" -v r="$revision" -v lo="$lo" -v hi="$hi" '
-        $1>lo && $1<=hi && $2==k && $3==r &&
-        $4=="APPLY[prod]" && $5=="COUNTER_ZERO" && $6=="OK" {print}
-    ' "$case_dir/$audit")
-    [[ -n $row && $(printf '%s\n' "$row" | wc -l) == 1 ]] || return 1
-    IFS=$'\t' read -r at _ _ _ setting _ trace order <<< "$row"
-
-    # Repair presentation without erasing token boundaries or retry suffixes.
-    mapping=$(tr -d '\r' < "$case_dir/spool.txt" |
-        tr '[:lower:]' '[:upper:]' |
-        sed -E 's/^ +//; s/ +$//; s/ *= */=/g; s/ *\| */|/g' |
-        awk -F '|' -v t="$trace" '$1=="TRACE=" t {
-            sub(/^SESSION=/,"",$2); sub(/^TERMINAL=/,"",$3)
-            print $2 "\t" $3
-        }')
-    [[ -n $mapping && $(printf '%s\n' "$mapping" | wc -l) == 1 ]] || return 1
-    IFS=$'\t' read -r session terminal <<< "$mapping"
-    badge=$(awk -F '\t' -v s="$session" -v t="$at" -v term="$terminal" '
-        $2==s && $1<=t && $3=="OPEN" && $5=="OK" && $6==term {print $4}
-    ' "$case_dir/sessions.tsv")
-    [[ -n $badge && $(printf '%s\n' "$badge" | wc -l) == 1 ]] || return 1
-    closed=$(awk -F '\t' -v s="$session" -v t="$at" '
-        $2==s && $1<=t && $3=="CLOSE" {print}
-    ' "$case_dir/sessions.tsv")
-    [[ -z $closed ]] || return 1
-
-    # A confirmed card identifies its holder at the write, not at the snapshot.
-    employee=$(awk -F '\t' -v b="$badge" -v t="$at" '
-        NR==FNR {if ($2<=t) closed[$1]=1; next}
-        $2==b && $4<=t && !closed[$1] {print $3}
-    ' "$case_dir/revoked.tsv" "$case_dir/issued.tsv")
-    [[ -n $employee && $(printf '%s\n' "$employee" | wc -l) == 1 ]] || return 1
-    name=$(awk -F '\t' -v e="$employee" '$1==e {print $2}' "$case_dir/people.tsv")
-    [[ -n $name && $(printf '%s\n' "$name" | wc -l) == 1 ]] || return 1
-
-    # Identity is only half the question: compare every grant in the order.
-    grant=$(awk -F '\t' -v o="$order" '$1==o' "$case_dir/orders.tsv")
-    [[ -n $grant && $(printf '%s\n' "$grant" | wc -l) == 1 ]] || return 1
-    IFS=$'\t' read -r _ allowed_kiosk allowed environment starts ends <<< "$grant"
-    [[ $allowed_kiosk != "$kiosk" || $allowed != "$setting" || $environment != prod ||
-        $starts > $at || $ends < $at ]] || return 1
-    printf '%s\n' "$name" "$trace" "$badge" "$kiosk" "$order" "$allowed" "$environment" "$at"
+# Normalize whitespace and CR without accepting duplicate or unknown keys.
+parsed=$(awk '
+  {gsub(/\r/,""); sub(/^[[:space:]]+/,""); sub(/[[:space:]]+$/,""); if($0=="") next
+   pos=index($0,":"); if(!pos) {bad=1;next}
+   k=substr($0,1,pos-1); v=substr($0,pos+1); sub(/[[:space:]]+$/, "",k); sub(/^[[:space:]]+/,"",v); sub(/[[:space:]]+$/, "",v)
+   if((k!="culprit" && k!="changed_at") || seen[k]++ || v=="") bad=1
+   val[k]=v; count++}
+  END {if(bad || count!=2) exit 1; print val["culprit"]; print val["changed_at"]}' "$verdict") || { echo 'Wrong format; expected keys: culprit, changed_at.'; exit 1; }
+investigate() {
+  # Each step must leave exactly one answer, or the records are not intact.
+  one() { [[ -n $1 && $1 != *$'\n'* ]]; }
+  day=$(sed -n 's/^Inspector Sen, //p' "$case_dir/note.txt"); one "$day" || return 1
+  # Complaints: the stall that hears about counter zero most often.
+  stall=$(grep -i 'counter zero' "$case_dir/complaints/book.txt" | awk '{print $2}' | sort | uniq -c | sort -rn | awk 'NR==1 {print $2}'); one "$stall" || return 1
+  # Kiosk roll: the save, and the card, just before the first wrong ticket.
+  before=$(sed '/counter 0$/q' "$case_dir/kiosks/$stall.txt" | tail -n 8)
+  at=$(awk '/settings saved/ {t=$1} END {print t}' <<< "$before"); one "$at" || return 1
+  colour=$(awk '/panel opened/ {t=$4} END {print t}' <<< "$before"); one "$colour" || return 1
+  # Card book: who had that card out at that minute?
+  holder=$(tr -d '\r' < "$case_dir/cards/book.txt" | tr 'A-Z' 'a-z' | sed 's/ *| */|/g' |
+    awk -F '|' -v c="$colour card" -v t="${at%:*}" '$3==c && $1<=t {h=($2=="out" ? $4 : "")} END {print h}'); one "$holder" || return 1
+  # The holder lent it on: a bandaged thumb, and a job sheet for that hour.
+  grep 'fresh bandage on one thumb' "$case_dir/statements/${holder// /-}.txt" >/dev/null || return 1
+  crew=$(awk -v d="$day" -v k="$stall" -v t="${at%:*}" '
+    FNR==1 {date=$2} /^Kiosk:/ {kiosk=$2} /^Time:/ {from=$2; to=$4}
+    /^Crew:/ && date==d && kiosk==k && from<=t && t<=to {print $2}' "$case_dir"/job-sheets/*.txt); one "$crew" || return 1
+  suspects=$(awk -v t="${at%:*}" '$1<=t && /thumb, bandage/ {print $2 " " $3}' "$case_dir/first-aid/book.txt" | sort -u |
+    comm -12 - <(sort "$case_dir/crews/$crew.txt"))
+  [[ $(wc -l <<< "$suspects") -eq 3 ]] || return 1
+  # Radio: the change was saved within a minute of a call. Who did not answer?
+  call=${at%:*}
+  name=$(comm -23 <(echo "$suspects") <(sed -n "s/^$call  \(.*\): .*/\1/p" "$case_dir/radio/$day.txt" | sort)); one "$name" || return 1
+  printf '%s\n' "$name" "$at" "$holder"
 }
-
-if ! result=$(reconstruct); then
-    echo 'The verdict is not supported by the case record.'
-    exit 1
+if ! result=$(investigate); then
+  echo 'Case records altered or missing; reset the lab.'; exit 1
 fi
-mapfile -t expected <<< "$result"
-if ! awk -v n="${expected[0]}" -v t="${expected[1]}" -v b="${expected[2]}" '
-    {
-        gsub(/\r/, ""); sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "")
-        if ($0=="") next
-        p=index($0, ":"); k=substr($0,1,p-1); v=substr($0,p+1)
-        sub(/[ \t]+$/, "", k); gsub(/^[ \t]+|[ \t]+$/, "", v)
-        a[k]=v
-    }
-    END {exit !(a["culprit"]==n && a["apply_trace"]==t && a["badge"]==b)}
-' "$verdict"; then
-    echo 'The verdict is not supported by the case record.'
-    exit 1
+mapfile -t answer <<< "$result"
+mapfile -t given <<< "$parsed"
+
+# Two wrong accusations close the case, so guessing through a short list does
+# not work. Only a new, complete verdict counts: checking the same one again,
+# or one with a missing line, costs nothing.
+tries=/var/lib/sadcontainers/paper-tide/tries
+touch "$tries"
+closed='Two wrong accusations: Sen has closed the case. Type giveup and start the lab again; the records will be new.'
+if [[ $(wc -l < "$tries") -ge 2 ]]; then echo "$closed"; exit 1; fi
+if [[ ${given[0]} != "${answer[0]}" || ${given[1]} != "${answer[1]}" ]]; then
+  accused="${given[0]} | ${given[1]}"
+  grep -Fx -- "$accused" "$tries" >/dev/null || printf '%s\n' "$accused" >> "$tries"
+  if [[ $(wc -l < "$tries") -ge 2 ]]; then echo "$closed"; exit 1; fi
+  # A question, not a direction: it says what is unproven, never where to look.
+  if [[ ${given[1]} != "${answer[1]}" ]]; then question='Is that when it was done, or when somebody noticed?'
+  elif [[ $(tr 'A-Z' 'a-z' <<< "${given[0]}") == "${answer[2]}" ]]; then question='Their name is in the book. Was the card still in their pocket?'
+  else question='It could be them. What were they doing at that very minute?'; fi
+  echo "Sen: \"$question\" (one try left)"; exit 1
 fi
 printf '%s\n' \
-    "Inspector Sen closed the file on ${expected[0]}." \
-    "At ${expected[7]}, trace ${expected[1]} sent ${expected[3]} to counter zero." \
-    "Card ${expected[2]} confirmed the session; ${expected[4]} covered ${expected[5]} in ${expected[6]}." \
-    'The idea was apparently to shorten the queue by removing its destination.' \
-    'An efficient plan, if nobody in the queue intended to arrive.' \
-    'Accounts has requested a counter zero. Sen has requested a chair.'
+  "Inspector Sen closed the file on ${answer[0]}." \
+  "The change was saved at ${answer[1]}. The radio called, and for once nobody was bored enough to answer." \
+  'The idea was to shorten the queue by removing its destination.' \
+  'It worked, in the sense that nobody arrived.' \
+  'The market has since asked for a counter zero. It would be very popular.'

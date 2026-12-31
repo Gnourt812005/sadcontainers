@@ -1,69 +1,44 @@
 #!/usr/bin/env bash
-# SPOILER: follows the public reading service and reconciles every page.
+# SPOILER: reads the website, then the records, the way a player would.
 set -euo pipefail
 export LC_ALL=C
 c=/home/learner/cases/late-window
+site=http://127.0.0.1:8787
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# The opening note supplies the entry; no private archive path is needed.
-url=$(sed -n 's/^Entry: //p' "$c/cash-close.txt")
-base=${url%%\?*}
-curl -fsS -D "$work/bulletin.headers" -o "$work/bulletin" "$url"
-desk=$(tr -d '\r' < "$work/bulletin.headers" | sed -n 's/^X-Archive-Desk: //p')
-batch=$(sed -n 's/^batch=//p' "$work/bulletin")
-day=$(sed -n 's/^day=//p' "$work/bulletin")
-start=$(sed -n 's/^start=//p' "$work/bulletin")
-end=$(sed -n 's/^end=//p' "$work/bulletin")
-curl -fsS -L -c "$work/cookies" -b "$work/cookies" \
-    -H "X-Archive-Desk: $desk" --data-urlencode "batch=$batch" \
-    --data-urlencode purpose=return-review "$base?op=slip" > "$work/reading"
-opts=(-fsS -b "$work/cookies" -H "X-Archive-Desk: $desk")
-next=$(sed -n 's/^rows_url=//p' "$work/reading")
-[[ -n $next ]]
-: > "$work/rows"
+list=$work/list
+one() { [[ -n $1 && $1 != *$'\n'* ]]; }
+# Sign the book, keep the badge, then follow the Link header page by page.
+curl -fsS -c "$work/badge" -d 'name=Sen' "$site/visitors" >/dev/null
+next=/payments
 while [[ -n $next ]]; do
-    curl "${opts[@]}" -D "$work/page.headers" -o "$work/page" "$next"
-    cat "$work/page" >> "$work/rows"
-    next=$(tr -d '\r' < "$work/page.headers" | sed -n 's/^Link: <\(.*\)>; rel="next"$/\1/p')
+  curl -fsS -b "$work/badge" -D "$work/headers" "$site$next" >> "$list"
+  next=$(tr -d '\r' < "$work/headers" | sed -n 's/^Link: <\(.*\)>; rel="next"$/\1/p')
 done
-
-# Join on the composite key. A matching deposit in a different batch cannot
-# cover this payment; returns before the window still count.
-awk -F '\t' -v b="$batch" -v lo="$start" -v hi="$end" '
-    $2==b && $4>=lo && $4<=hi && $5=="CIVIC" && $6=="PAID" {print $2 "|" $3 "\t" $1}
-' "$work/rows" | sort -t $'\t' -k1,1 > "$work/paid"
-{
-    awk -F '\t' -v b="$batch" -v hi="$end" '$1==b && $3<=hi && $4=="ACCEPTED" {print $1 "|" $2}' "$c/reconciliation/returns.tsv"
-    awk -F '\t' -v b="$batch" -v day="$day" '$1==b && $3==day && $4=="ACTIVE" {print $1 "|" $2}' "$c/reconciliation/waivers.tsv"
-} | sort -u > "$work/covered"
-join -t $'\t' -v 1 "$work/paid" "$work/covered" > "$work/uncovered"
-[[ $(wc -l < "$work/uncovered") -eq 1 ]]
-refund=$(cut -f2 "$work/uncovered")
-curl "${opts[@]}" "$base?op=refund&batch=$batch&id=$refund" > "$work/detail"
-basename=$(sed -n 's/^relay=//p' "$work/detail")
-event=$(sed -n 's/^event=//p' "$work/detail")
-from=$(sed -n 's/^audit_from=//p' "$work/detail")
-through=$(sed -n 's/^audit_through=//p' "$work/detail")
-mapfile -t files < <(find "$c/relay" -type f -name "$basename")
-[[ ${#files[@]} -eq 1 ]]
-# Compare a literal operation: brackets in RELEASE[prod] are not a regex class.
-awk -F '|' -v e="$event" -v b="$batch" -v lo="$from" -v hi="$through" '
-    {
-        gsub(/\r/,"")
-        for(i=1;i<=6;i++) {sub(/^[ \t]+/,"",$i); sub(/[ \t]+$/,"",$i); $i=toupper($i)}
-        if($1>=lo && $1<=hi && $2==e && $3=="RELEASE[PROD]" && $4=="COMMIT" && $6==b) print $1 "\t" $5
-    }' "${files[0]}" > "$work/commit"
-[[ $(wc -l < "$work/commit") -eq 1 ]]
-IFS=$'\t' read -r at session < "$work/commit"
-curl "${opts[@]}" "$base?op=session&batch=$batch&id=$session" > "$work/session"
-badge=$(sed -n 's/^badge=//p' "$work/session")
-opened=$(sed -n 's/^opened_at=//p' "$work/session")
-closed=$(sed -n 's/^closed_at=//p' "$work/session")
-confirmation=$(sed -n 's/^confirmation=//p' "$work/session")
-[[ $confirmation == CONFIRMED && ! $opened > $at && ($closed == - || $at < $closed) ]]
-curl "${opts[@]}" "$base?op=allocations&batch=$batch&badge=$badge" > "$work/allocations"
-name=$(awk -F '\t' -v t="$at" '$5<=t && ($6=="-" || t<$6) {print $4}' "$work/allocations")
-[[ -n $name && $name != *$'\n'* ]]
-printf 'culprit: %s\nrefund: %s\naudit_event: %s\n' "$name" "$refund" "$event" |
-    runuser -u learner -- tee /home/learner/verdict.txt >/dev/null
+investigate() {
+  # Shed and letters: paid, but neither returned nor excused.
+  slips='(green|blue|red|white) slip [0-9]+'
+  bad=$(comm -23 <(grep ' paid$' "$list" | grep -oE "$slips" | sort) \
+    <({ cat "$c/shed/returns.txt"; grep -l '^Decision: refund\.' "$c"/letters/*.txt | xargs cat; } | grep -oE "$slips" | sort -u)); one "$bad" || return 1
+  row=$(grep " $bad  " "$list" | grep ' paid$'); one "$row" || return 1
+  read -r refund at _ <<< "$row"
+  # Server log: who paid it (POST, accepted), from which address?
+  log=$c/server/access.log
+  address=$(awk -v u="/payments/$refund/pay" '$6=="\"POST" && $7==u && $9==200 {print $1}' "$log"); one "$address" || return 1
+  # Leases: the last laptop to get that address before then, and when.
+  lease=$(awk -v a="$address" -v t="$at" '$2==a && $1<=t {l=$1 " " $5} END {print l}' "$c/server/leases.txt"); one "$lease" || return 1
+  read -r since laptop <<< "$lease"
+  until=$(awk -v a="$address" -v t="$at" '$2==a && $1>t {print $1; exit}' "$c/server/leases.txt")
+  owner=$(sed -n 's/^Belongs to:  //p' "$c/laptops/$laptop.txt"); room=$(sed -n 's/^Lives in:    //p' "$c/laptops/$laptop.txt")
+  # Doors: who was in that room at that minute?
+  inside=$(awk -v t="$at" '$1<=t {s[$3 " " $4]=$2} END {for(n in s) if(s[n]=="in") print n}' "$c/doors/$room.txt" | sort)
+  # Whose hours were looked up on that laptop while it had the address?
+  numbers=$(awk -v a="$address" -v lo="$since" -v hi="${until:-24:00}" '
+    {split($4,d,":"); t=d[2] ":" d[3]} $1==a && $7 ~ /^\/timesheets\// && t>=lo && t<hi {sub(/.*\//,"",$7); print $7}' "$log" | sort -u)
+  names=$(while read -r id; do curl -fsS -b "$work/badge" "$site/timesheets/$id" | sed -n 's/^Name:  *//p'; done <<< "$numbers" | sort)
+  name=$(comm -12 <(echo "$names") <(echo "$inside")); one "$name" || return 1
+  printf 'culprit: %s\nrefund: %s\n' "$name" "$refund"
+}
+verdict=$(investigate)
+printf '%s\n' "$verdict" > /home/learner/verdict.txt
 chown learner:learner /home/learner/verdict.txt
