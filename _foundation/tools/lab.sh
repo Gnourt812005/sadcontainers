@@ -139,7 +139,10 @@ lab_images() {
   local name=$1 dir ref
   dir=$(lab_dir "$name")
   image_refs --filter "label=$LAB_KEY=$name"
-  image_refs | grep '^localhost/' | grep -Ev "$SHARED_RE" | while read -r ref; do
+  # image_refs | grep '^localhost/' | grep -Ev "$SHARED_RE" | while read -r ref; do
+  image_refs |
+    awk -v shared="$SHARED_RE" '$0 ~ /^localhost\// && $0 !~ shared' |
+    while read -r ref; do
     if [[ $ref == "localhost/lab-$name:"* || $ref == "localhost/lab-${name}_"* ]] ||
       grep -rqF -- "${ref#localhost/}" "$dir"; then echo "$ref"; fi
   done
@@ -149,7 +152,9 @@ lab_images() {
 all_lab_images() {
   local ref
   image_refs --filter "label=$LAB_KEY"
-  image_refs | grep '^localhost/' | grep -Ev "$SHARED_RE" | while read -r ref; do
+  image_refs |
+    awk -v shared="$SHARED_RE" '$0 ~ /^localhost\// && $0 !~ shared' |
+    while read -r ref; do
     if [[ $ref == localhost/lab-* ]] ||
       grep -rqF -- "${ref#localhost/}" "$LABS_DIR"; then echo "$ref"; fi
   done
